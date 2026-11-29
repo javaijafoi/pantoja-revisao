@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-29 (Atualização 14)] — Dúvida nos Flashcards V/F, evolução no Gabarito, Guia de Revisão imprimível e correções de estado
+
+### Melhorias implementadas
+1. **Estabilidade de estado e navegação nos simulados e treinos V/F (`app.js`)**
+   - Preservados `_origOptions` e `_origCorrect` em `applyQuestionOptionOrder()` (e restaurados em rascunhos legados dentro de `renderExamView()`), eliminando o duplo embaralhamento das alternativas ao clicar em **🔁 Refazer este treino**.
+   - Preservada a posição da questão atual (`examCurrentIndex`) ao alternar do Modo Foco (`🎯 1 por vez`) de volta para `📄 Ver todas` em `#btn-toggle-exam-focus`, rolando para a questão em foco antes de reativar o `IntersectionObserver`.
+   - Atualizada `handleFlashcardAnswer()` para também dar baixa em `resolvedVfErrors` quando cartões com erros acumulados são dominados até a Caixa 2 em sessões de `openCustomVfPractice()` (Glossário e ⭐ Favoritas V/F), além de diferenciar `(revisão extra)` e `🔄 Continuar Revisão Extra` no Dashboard em `renderDashboard()`.
+
+2. **Cópia de dúvida nos Flashcards V/F e comparativo de evolução no Gabarito (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o botão **💬 Copiar dúvida** (`#btn-copy-vf-doubt` + `buildSingleVfCardWhatsAppText()`) no feedback dos flashcards V/F para enviar afirmação, resposta marcada, gabarito e explicação formatados para o WhatsApp, junto aos atalhos de teclado **`D`** (copiar dúvida) e **`B`** (favoritar `☆ / ⭐`) com legenda atualizada em `#vf-keyboard-hint`.
+   - Adicionados `getExamScoreComparisonNote()` e `collectPendingExamErrorKeySet()` para exibir no **Gabarito Comentado** (`renderExamResultView()`) o comparativo com tentativas anteriores da mesma prova (`🏆 Novo recorde`, `📈 Evolução` etc.) e o selo **🎯 Erro superado!** nas questões acertadas que estavam pendentes por erro anterior.
+
+3. **Visualização, download (`.txt`) e impressão limpa do Guia de Revisão (`index.html`, `app.js`, `style.css`)**
+   - Adicionadas as abas `#report-preview-tabs` (**📊 Relatório + Save (WhatsApp)** / **📖 Guia de Revisão (Erros + ⭐)**) no modal `#dialog-report` para visualizar o guia limpo diretamente na tela antes de copiar (mantendo `#btn-copy-report` sempre copiando o relatório completo com JSON).
+   - Adicionados os botões **💾 Baixar Guia (.txt)** (`#btn-download-study-guide`) e **🖨️ Imprimir Guia** (`#btn-print-study-guide` + `buildStudyGuidePrintHtml()` + `#print-study-guide-area` com regras `@media print`) para gerar um caderno de estudos limpo pronto para imprimir ou salvar em PDF.
+
+---
+
 ## [2026-11-27 (Atualização 13)] — Embaralhamento real das alternativas, favorita durante o simulado e Guia de Revisão limpo
 
 ### Melhorias implementadas
