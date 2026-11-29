@@ -23,6 +23,7 @@
 
   // Fallback for declarative command="show-modal" if browser lacks Invoker Commands
   let examPausedByDialog = false;
+  let examPausedForPrint = false;
 
   function pauseExamForModal() {
     const examView = document.getElementById('view-exam');
@@ -33,13 +34,19 @@
   }
 
   function resumeExamAfterModal() {
-    if (!examPausedByDialog) return;
+    if (!examPausedByDialog || examPausedForPrint) return;
     examPausedByDialog = false;
     const examView = document.getElementById('view-exam');
     if (examView && !examView.hidden && activeExamObj && examTimerPaused && !document.querySelector('dialog[open]')) {
       resumeExamTimer();
     }
   }
+
+  window.addEventListener('afterprint', () => {
+    if (!examPausedForPrint) return;
+    examPausedForPrint = false;
+    resumeExamAfterModal();
+  });
 
   const btnOpenReport = document.getElementById('btn-open-report');
   const dialogReport = document.getElementById('dialog-report');
@@ -386,7 +393,9 @@
   let vfSession = { mode: 'daily', cards: null, queue: [], boxes: {} };
   let vfSessionStats = createEmptyVfSessionStats();
   let activeResultReviewContext = null;
+  let activeResultFilterMode = 'all'; // 'all' | 'wrong' | 'starred'
   let reportPreviewMode = 'report'; // 'report' | 'guide'
+  let studyGuideScope = 'all'; // 'all' | 'errors' | 'starred'
 
   function isStarredItem(type, key) {
     return Boolean(key && appState.starredItems?.[type]?.[key]);
@@ -621,6 +630,7 @@
     if (viewId !== 'view-exam') {
       clearExamAutoAdvanceTimer();
       examPausedByDialog = false;
+      examPausedForPrint = false;
       if (examView && !examView.hidden && activeExamObj) {
         examAccumulatedSeconds = getElapsedExamSeconds();
         examStartedAt = null;
@@ -902,6 +912,99 @@
     return starredQuestions;
   }
 
+  function renderGlobalDaySummary() {
+    const subjects = getSubjectsMap();
+    const globalSummaryEl = document.getElementById('global-day-summary');
+    if (!globalSummaryEl) return;
+
+    const subjectKeys = ['quimica', 'biologia', 'fisica'];
+    let totalCardsAll = 0;
+    let totalMasteredAll = 0;
+    let totalHitsAll = 0;
+    let passedSubjects = 0;
+    let totalExamsToday = 0;
+
+    for (const k of subjectKeys) {
+      const subj = subjects[k];
+      const st = appState.subjects[k];
+      if (!subj || !st) continue;
+      totalCardsAll += subj.cards.length;
+      for (const c of subj.cards) {
+        const b = st.cardBoxes[c.id] || 0;
+        if (b >= 2) totalMasteredAll++;
+        totalHitsAll += Math.min(2, b);
+      }
+      if (st.passedToday) passedSubjects++;
+      totalExamsToday += st.examsTodayCount || 0;
+    }
+
+    const { totalUniqueExams, doneUniqueExams, passedUniqueExams, avgScore } = getEditalExamStats();
+    const { pendingVf: totalPendingVfErrors, pendingExam: totalPendingExamErrors } = getTotalPendingErrorsSummary();
+    const mixedErrorQuestions = totalPendingExamErrors > 0 ? collectMixedPendingExamErrors() : [];
+    const mixedErrorDraft = getExamDraftStatus('mixed:mixed-error-drill', mixedErrorQuestions, (q, idx) => q._errorKey || q.id || String(idx));
+
+    const { byPracticeKey } = collectCompletedExamPoolBySubject();
+    const hasCompletedPool = byPracticeKey.size > 0;
+    const savedMixedOrder = Array.isArray(appState.examDraftOrders?.['mixed:mixed-general-practice'])
+      ? appState.examDraftOrders['mixed:mixed-general-practice'].map((pKey) => byPracticeKey.get(pKey)).filter(Boolean)
+      : [];
+    const mixedPracticeDraft = savedMixedOrder.length > 0
+      ? getExamDraftStatus('mixed:mixed-general-practice', savedMixedOrder, (q, idx) => q._practiceKey || String(idx))
+      : { hasDraft: false };
+
+    const starredCards = collectStarredCards();
+    const starredQuestions = collectStarredQuestions();
+
+    const mixedButtons = [];
+    if (totalPendingVfErrors > 0) {
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-vf-errors">🎯 Erros V/F (${totalPendingVfErrors})</button>`);
+    }
+    if (totalPendingExamErrors > 0) {
+      const errLabel = mixedErrorDraft.hasDraft
+        ? `📝 Continuar Erros de Prova ${formatDraftButtonProgress(mixedErrorDraft)}`
+        : `🧠 Erros de Prova (${totalPendingExamErrors})`;
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-exam-errors">${errLabel}</button>`);
+    }
+    if (hasCompletedPool) {
+      const practiceLabel = mixedPracticeDraft.hasDraft
+        ? `📝 Continuar Simulado Misto ${formatDraftButtonProgress(mixedPracticeDraft)}`
+        : `🎲 Simulado Geral Misto (${Math.min(12, byPracticeKey.size)} Q)`;
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-general-practice" title="Treino livre sem spoiler com questões de provas já realizadas">${practiceLabel}</button>`);
+    }
+    if (starredCards.length > 0) {
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-vf">⭐ Favoritas V/F (${starredCards.length})</button>`);
+    }
+    if (starredQuestions.length > 0) {
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-exams">⭐ Questões Favoritas (${starredQuestions.length})</button>`);
+    }
+
+    const mixedActionsHtml = mixedButtons.length > 0
+      ? `<div class="global-mixed-actions">
+          <small class="muted-text">🌐 <strong>Revisão mista (3 frentes):</strong></small>
+          ${mixedButtons.join('')}
+        </div>`
+      : '';
+
+    const avgBadge = avgScore !== null
+      ? ` • 📈 <strong>${avgScore.toFixed(1).replace('.', ',')}/10</strong> média`
+      : '';
+    const maxSteps = totalCardsAll * 2 + subjectKeys.length * 2;
+    const doneSteps = totalHitsAll + passedSubjects * 2;
+    globalSummaryEl.innerHTML = `
+      <div class="global-progress-row">
+        <span>🎯 <strong>Meta geral do dia:</strong> ${passedSubjects}/${subjectKeys.length} frentes aprovadas</span>
+        <span>🃏 <strong>${totalMasteredAll}/${totalCardsAll}</strong> V/F • 📝 <strong>${totalExamsToday}</strong> hoje • 📚 <strong>${doneUniqueExams}/${totalUniqueExams}</strong> provas (${passedUniqueExams} c/ meta)${avgBadge}</span>
+      </div>
+      <progress value="${doneSteps}" max="${maxSteps}"></progress>
+      ${mixedActionsHtml}
+    `;
+    document.getElementById('btn-mixed-vf-errors')?.addEventListener('click', () => openMixedVfErrorDrill());
+    document.getElementById('btn-mixed-exam-errors')?.addEventListener('click', () => openMixedExamErrorDrill());
+    document.getElementById('btn-mixed-general-practice')?.addEventListener('click', () => openMixedCompletedPractice());
+    document.getElementById('btn-mixed-starred-vf')?.addEventListener('click', () => openStarredVfPractice());
+    document.getElementById('btn-mixed-starred-exams')?.addEventListener('click', () => openStarredExamPractice());
+  }
+
   function renderDashboard() {
     const subjects = getSubjectsMap();
     const container = document.getElementById('subject-cards-container');
@@ -910,95 +1013,7 @@
       dateLabel.textContent = `Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)})`;
     }
 
-    const globalSummaryEl = document.getElementById('global-day-summary');
-    if (globalSummaryEl) {
-      const subjectKeys = ['quimica', 'biologia', 'fisica'];
-      let totalCardsAll = 0;
-      let totalMasteredAll = 0;
-      let totalHitsAll = 0;
-      let passedSubjects = 0;
-      let totalExamsToday = 0;
-
-      for (const k of subjectKeys) {
-        const subj = subjects[k];
-        const st = appState.subjects[k];
-        if (!subj || !st) continue;
-        totalCardsAll += subj.cards.length;
-        for (const c of subj.cards) {
-          const b = st.cardBoxes[c.id] || 0;
-          if (b >= 2) totalMasteredAll++;
-          totalHitsAll += Math.min(2, b);
-        }
-        if (st.passedToday) passedSubjects++;
-        totalExamsToday += st.examsTodayCount || 0;
-      }
-
-      const { totalUniqueExams, doneUniqueExams, passedUniqueExams, avgScore } = getEditalExamStats();
-      const { pendingVf: totalPendingVfErrors, pendingExam: totalPendingExamErrors } = getTotalPendingErrorsSummary();
-      const mixedErrorQuestions = totalPendingExamErrors > 0 ? collectMixedPendingExamErrors() : [];
-      const mixedErrorDraft = getExamDraftStatus('mixed:mixed-error-drill', mixedErrorQuestions, (q, idx) => q._errorKey || q.id || String(idx));
-
-      const { byPracticeKey } = collectCompletedExamPoolBySubject();
-      const hasCompletedPool = byPracticeKey.size > 0;
-      const savedMixedOrder = Array.isArray(appState.examDraftOrders?.['mixed:mixed-general-practice'])
-        ? appState.examDraftOrders['mixed:mixed-general-practice'].map((pKey) => byPracticeKey.get(pKey)).filter(Boolean)
-        : [];
-      const mixedPracticeDraft = savedMixedOrder.length > 0
-        ? getExamDraftStatus('mixed:mixed-general-practice', savedMixedOrder, (q, idx) => q._practiceKey || String(idx))
-        : { hasDraft: false };
-
-      const starredCards = collectStarredCards();
-      const starredQuestions = collectStarredQuestions();
-
-      const mixedButtons = [];
-      if (totalPendingVfErrors > 0) {
-        mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-vf-errors">🎯 Erros V/F (${totalPendingVfErrors})</button>`);
-      }
-      if (totalPendingExamErrors > 0) {
-        const errLabel = mixedErrorDraft.hasDraft
-          ? `📝 Continuar Erros de Prova ${formatDraftButtonProgress(mixedErrorDraft)}`
-          : `🧠 Erros de Prova (${totalPendingExamErrors})`;
-        mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-exam-errors">${errLabel}</button>`);
-      }
-      if (hasCompletedPool) {
-        const practiceLabel = mixedPracticeDraft.hasDraft
-          ? `📝 Continuar Simulado Misto ${formatDraftButtonProgress(mixedPracticeDraft)}`
-          : `🎲 Simulado Geral Misto (${Math.min(12, byPracticeKey.size)} Q)`;
-        mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-general-practice" title="Treino livre sem spoiler com questões de provas já realizadas">${practiceLabel}</button>`);
-      }
-      if (starredCards.length > 0) {
-        mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-vf">⭐ Favoritas V/F (${starredCards.length})</button>`);
-      }
-      if (starredQuestions.length > 0) {
-        mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-exams">⭐ Questões Favoritas (${starredQuestions.length})</button>`);
-      }
-
-      const mixedActionsHtml = mixedButtons.length > 0
-        ? `<div class="global-mixed-actions">
-            <small class="muted-text">🌐 <strong>Revisão mista (3 frentes):</strong></small>
-            ${mixedButtons.join('')}
-          </div>`
-        : '';
-
-      const avgBadge = avgScore !== null
-        ? ` • 📈 <strong>${avgScore.toFixed(1).replace('.', ',')}/10</strong> média`
-        : '';
-      const maxSteps = totalCardsAll * 2 + subjectKeys.length * 2;
-      const doneSteps = totalHitsAll + passedSubjects * 2;
-      globalSummaryEl.innerHTML = `
-        <div class="global-progress-row">
-          <span>🎯 <strong>Meta geral do dia:</strong> ${passedSubjects}/${subjectKeys.length} frentes aprovadas</span>
-          <span>🃏 <strong>${totalMasteredAll}/${totalCardsAll}</strong> V/F • 📝 <strong>${totalExamsToday}</strong> hoje • 📚 <strong>${doneUniqueExams}/${totalUniqueExams}</strong> provas (${passedUniqueExams} c/ meta)${avgBadge}</span>
-        </div>
-        <progress value="${doneSteps}" max="${maxSteps}"></progress>
-        ${mixedActionsHtml}
-      `;
-      document.getElementById('btn-mixed-vf-errors')?.addEventListener('click', () => openMixedVfErrorDrill());
-      document.getElementById('btn-mixed-exam-errors')?.addEventListener('click', () => openMixedExamErrorDrill());
-      document.getElementById('btn-mixed-general-practice')?.addEventListener('click', () => openMixedCompletedPractice());
-      document.getElementById('btn-mixed-starred-vf')?.addEventListener('click', () => openStarredVfPractice());
-      document.getElementById('btn-mixed-starred-exams')?.addEventListener('click', () => openStarredExamPractice());
-    }
+    renderGlobalDaySummary();
 
     const nextDayBanner = document.getElementById('next-day-banner');
     if (nextDayBanner) {
@@ -1093,6 +1108,7 @@
               ${topAttentionCards
                 .map((c) => {
                   const isVfResolved = Boolean(st.resolvedVfErrors && st.resolvedVfErrors[c.id]);
+                  const isCardStarred = isStarredItem('cards', c.id);
                   return `
                   <li>
                     <details class="attention-card-details">
@@ -1103,6 +1119,14 @@
                       <div class="attention-card-body">
                         <p><strong>Afirmação (${c.answer ? 'V' : 'F'}):</strong> ${escapeHtml(c.statement)}</p>
                         <p class="muted-text">${escapeHtml(c.explanation)}</p>
+                        <div class="attention-card-actions">
+                          <button type="button" class="outline secondary btn-xs btn-star-toggle${isCardStarred ? ' is-starred' : ''}" data-action="toggle-star-card" data-star-key="${escapeHtml(c.id)}" aria-pressed="${isCardStarred ? 'true' : 'false'}">
+                            ${isCardStarred ? '⭐ Favorita' : '☆ Favoritar'}
+                          </button>
+                          <button type="button" class="outline secondary btn-xs" data-action="copy-vf-doubt" data-subject="${key}" data-card-id="${escapeHtml(c.id)}">
+                            💬 Copiar dúvida
+                          </button>
+                        </div>
                       </div>
                     </details>
                   </li>
@@ -1151,9 +1175,10 @@
             <summary>🧠 Pendências de Prova (${pendingExamErrorsCount})</summary>
             <ul class="exam-history-list">
               ${pendingExamErrors
-                .slice(0, 6)
                 .map((q) => {
                   const preview = q.text.length > 68 ? `${q.text.slice(0, 68)}…` : q.text;
+                  const qStarKey = `${key}:${q._errorKey}`;
+                  const isQStarred = isStarredItem('questions', qStarKey);
                   return `
                   <li>
                     <details class="attention-card-details">
@@ -1165,13 +1190,20 @@
                         <p>${escapeHtml(q.text)}</p>
                         <p><strong>Gabarito:</strong> ${letters[q.correct]}) ${escapeHtml(q.options?.[q.correct] || '')}</p>
                         <p class="muted-text">${escapeHtml(q.explanation)}</p>
+                        <div class="attention-card-actions">
+                          <button type="button" class="outline secondary btn-xs btn-star-toggle${isQStarred ? ' is-starred' : ''}" data-action="toggle-star-question" data-star-key="${escapeHtml(qStarKey)}" aria-pressed="${isQStarred ? 'true' : 'false'}">
+                            ${isQStarred ? '⭐ Favorita' : '☆ Favoritar'}
+                          </button>
+                          <button type="button" class="outline secondary btn-xs" data-action="copy-exam-doubt" data-subject="${key}" data-error-key="${escapeHtml(q._errorKey)}">
+                            💬 Copiar dúvida
+                          </button>
+                        </div>
                       </div>
                     </details>
                   </li>
                 `;
                 })
                 .join('')}
-              ${pendingExamErrorsCount > 6 ? `<li><span class="muted-text">+ ${pendingExamErrorsCount - 6} outra(s) questão(ões) pendente(s) no treino focado.</span></li>` : ''}
             </ul>
           </details>
         `
@@ -1300,7 +1332,7 @@
         </div>
 
         <div class="subject-actions">
-          <button type="button" class="${vfDone ? 'outline secondary' : 'primary'}" data-action="start-vf" data-subject="${key}">
+          <button type="button" class="${vfDone ? 'outline secondary' : 'primary'}" data-action="start-vf" data-subject="${key}"${vfDone ? ' data-needs-confirm="true"' : ''}>
             ${vfDone ? '🔄 Revisar 30 V/F Novamente' : st.vfCompletedToday ? `🔄 Continuar Revisão Extra (${masteredCount}/${totalCards})` : `🃏 Revisar Cartões V/F (${masteredCount}/${totalCards})`}
           </button>
           ${
@@ -1337,13 +1369,36 @@
     }
   }
 
-  document.getElementById('subject-cards-container').addEventListener('click', (e) => {
+  const dashRestartVfTimers = new WeakMap();
+
+  document.getElementById('subject-cards-container').addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
     const subjKey = btn.dataset.subject;
 
     if (action === 'start-vf') {
+      if (btn.dataset.needsConfirm === 'true' && btn.dataset.confirmPending !== 'true') {
+        const defaultLabel = btn.dataset.defaultLabel || btn.textContent;
+        btn.dataset.defaultLabel = defaultLabel;
+        btn.dataset.confirmPending = 'true';
+        btn.textContent = '⚠️ Clique de novo p/ reiniciar 30 V/F';
+        btn.classList.add('is-confirming');
+        const prevTimer = dashRestartVfTimers.get(btn);
+        if (prevTimer) clearTimeout(prevTimer);
+        dashRestartVfTimers.set(btn, setTimeout(() => {
+          btn.dataset.confirmPending = 'false';
+          btn.textContent = defaultLabel;
+          btn.classList.remove('is-confirming');
+          dashRestartVfTimers.delete(btn);
+        }, 4000));
+        return;
+      }
+      const prevTimer = dashRestartVfTimers.get(btn);
+      if (prevTimer) {
+        clearTimeout(prevTimer);
+        dashRestartVfTimers.delete(btn);
+      }
       openFlashcards(subjKey, 'daily');
     } else if (action === 'start-vf-errors') {
       openFlashcards(subjKey, 'errors');
@@ -1355,6 +1410,43 @@
       openHistoryExamResult(subjKey, Number(btn.dataset.historyIndex));
     } else if (action === 'retake-history-exam') {
       openHistoryExamPractice(subjKey, Number(btn.dataset.historyIndex));
+    } else if (action === 'toggle-star-card') {
+      const starKey = btn.dataset.starKey;
+      const isStarred = toggleStarItem('cards', starKey);
+      applyStarButtonVisual(btn, isStarred, false);
+      renderGlobalDaySummary();
+      showToast(isStarred ? '⭐ Cartão adicionado às favoritas!' : '☆ Cartão removido das favoritas.');
+    } else if (action === 'toggle-star-question') {
+      const starKey = btn.dataset.starKey;
+      const isStarred = toggleStarItem('questions', starKey);
+      applyStarButtonVisual(btn, isStarred, false);
+      renderGlobalDaySummary();
+      showToast(isStarred ? '⭐ Questão adicionada às favoritas!' : '☆ Questão removida das favoritas.');
+    } else if (action === 'copy-vf-doubt') {
+      const subj = getSubjectsMap()[subjKey];
+      const card = subj?.cards?.find((c) => c.id === btn.dataset.cardId);
+      if (!subj || !card) return;
+      const text = buildSingleVfCardWhatsAppText({
+        cardObj: { ...card, _subjKey: subjKey, _subjTitle: subj.title },
+        includeUserChoice: false,
+      });
+      const copied = await copyTextToClipboard(text);
+      showToast(copied ? '💬 Cartão V/F copiado para tirar dúvida no WhatsApp!' : '⚠️ Não foi possível copiar automaticamente.');
+    } else if (action === 'copy-exam-doubt') {
+      const subj = getSubjectsMap()[subjKey];
+      const st = appState.subjects[subjKey];
+      const q = subj && st ? getPendingExamErrorQuestions(subj, st).find((item) => item._errorKey === btn.dataset.errorKey) : null;
+      if (!subj || !q) return;
+      const text = buildSingleQuestionWhatsAppText({
+        subj,
+        examObj: { title: q._sourceExamTitle || 'Pendência de Prova' },
+        q,
+        idx: 0,
+        userAns: null,
+        hasUserAnswers: false,
+      });
+      const copied = await copyTextToClipboard(text);
+      showToast(copied ? '💬 Questão copiada para tirar dúvida no WhatsApp!' : '⚠️ Não foi possível copiar automaticamente.');
     }
   });
 
@@ -2102,7 +2194,7 @@
     btnNextCard.focus();
   }
 
-  function buildSingleVfCardWhatsAppText({ cardObj, userAnswerBoolean, isCorrect }) {
+  function buildSingleVfCardWhatsAppText({ cardObj, userAnswerBoolean = false, isCorrect = false, includeUserChoice = true }) {
     const subjKey = getVfCardSubjectKey(cardObj);
     const subjTitle = cardObj._subjTitle || getSubjectsMap()[subjKey]?.title || 'Ciências';
     const lines = [];
@@ -2111,12 +2203,16 @@
       lines.push(`*Tópico:* ${cardObj.topic}`);
     }
     lines.push(`*Afirmação:* "${cardObj.statement}"`);
-    const userLabel = userAnswerBoolean ? 'VERDADEIRO' : 'FALSO';
     const correctLabel = cardObj.answer ? 'VERDADEIRO' : 'FALSO';
-    if (isCorrect) {
-      lines.push(`✅ Marquei ${userLabel} e acertei (fiquei com dúvida)`);
+    if (includeUserChoice) {
+      const userLabel = userAnswerBoolean ? 'VERDADEIRO' : 'FALSO';
+      if (isCorrect) {
+        lines.push(`✅ Marquei ${userLabel} e acertei (fiquei com dúvida)`);
+      } else {
+        lines.push(`❌ Marquei: ${userLabel}`);
+        lines.push(`✅ Gabarito: ${correctLabel}`);
+      }
     } else {
-      lines.push(`❌ Marquei: ${userLabel}`);
       lines.push(`✅ Gabarito: ${correctLabel}`);
     }
     if (cardObj.explanation) {
@@ -3297,7 +3393,13 @@
   function updateToggleAllExplanationsBtn() {
     const reviewContainer = document.getElementById('result-review-container');
     const toggleBtn = document.getElementById('btn-toggle-all-explanations');
-    if (!reviewContainer || !toggleBtn) return;
+    const printBtn = document.getElementById('btn-print-exam-result');
+    if (!reviewContainer) return;
+    const visibleCards = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden])'));
+    if (printBtn) {
+      printBtn.disabled = visibleCards.length === 0;
+    }
+    if (!toggleBtn) return;
     const visibleDetails = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden]) details'));
     toggleBtn.disabled = visibleDetails.length === 0;
     const anyClosed = visibleDetails.some((d) => !d.open);
@@ -3324,6 +3426,7 @@
     if (!reviewContainer || !btnAll || !btnWrong) return;
 
     const mode = filterMode === 'wrong' || filterMode === 'starred' ? filterMode : 'all';
+    activeResultFilterMode = mode;
     btnAll.className = mode === 'all' ? 'btn-sm primary' : 'btn-sm outline secondary';
     btnWrong.className = mode === 'wrong' ? 'btn-sm primary' : 'btn-sm outline secondary';
     if (btnStarred) {
@@ -3358,6 +3461,13 @@
       d.open = shouldOpen;
     }
     updateToggleAllExplanationsBtn();
+  });
+
+  document.getElementById('btn-print-exam-result')?.addEventListener('click', () => {
+    const printArea = document.getElementById('print-study-guide-area');
+    if (!printArea || !activeResultReviewContext) return;
+    printArea.innerHTML = buildExamResultPrintHtml();
+    window.print();
   });
 
   function buildSingleQuestionWhatsAppText({ subj, examObj, q, idx, userAns, hasUserAnswers }) {
@@ -3449,6 +3559,97 @@
       }
     }
     return pendingSet;
+  }
+
+  function collectResultSubjectStats({ subjKey, subj, examObj, userAnswers, hasUserAnswers, wrongById, wrongByNum }) {
+    const subjects = getSubjectsMap();
+    const orderKeys = ['quimica', 'biologia', 'fisica'];
+    const bySubj = new Map();
+
+    (examObj?.questions || []).forEach((q, idx) => {
+      const targetKey = q._subjKey || subjKey || 'mixed';
+      const title = q._subjTitle || subjects[targetKey]?.title || subj?.title || 'Ciências';
+      if (!bySubj.has(targetKey)) {
+        bySubj.set(targetKey, { subjKey: targetKey, title, correct: 0, total: 0 });
+      }
+      const entry = bySubj.get(targetKey);
+      entry.total += 1;
+      const userAns = hasUserAnswers ? userAnswers[idx] : null;
+      const isRight = hasUserAnswers
+        ? userAns === q.correct
+        : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
+      if (isRight) entry.correct += 1;
+    });
+
+    const stats = Array.from(bySubj.values());
+    stats.sort((a, b) => {
+      const idxA = orderKeys.indexOf(a.subjKey);
+      const idxB = orderKeys.indexOf(b.subjKey);
+      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+    });
+    return stats;
+  }
+
+  function buildExamResultPrintHtml() {
+    if (!activeResultReviewContext) return '';
+    const { subj, examObj, userAnswers, hasUserAnswers, wrongById, wrongByNum, score, durationSeconds } = activeResultReviewContext;
+    const letters = ['A', 'B', 'C', 'D'];
+    const totalQ = examObj.questions.length;
+    const reviewContainer = document.getElementById('result-review-container');
+    const visibleIndices = new Set(
+      Array.from(reviewContainer?.querySelectorAll('.review-q-card:not([hidden])') || [])
+        .map((el) => Number(el.dataset.qIndex))
+        .filter((n) => !Number.isNaN(n))
+    );
+    const filterLabel = activeResultFilterMode === 'wrong'
+      ? 'Apenas Erros'
+      : activeResultFilterMode === 'starred'
+      ? '⭐ Favoritas'
+      : 'Todas as questões';
+    const durPart = typeof durationSeconds === 'number' && durationSeconds > 0
+      ? ` • Tempo: ${formatDuration(durationSeconds)}`
+      : '';
+
+    const itemsHtml = examObj.questions
+      .map((q, idx) => {
+        if (!visibleIndices.has(idx)) return '';
+        const userAns = hasUserAnswers ? userAnswers[idx] : null;
+        const isRight = hasUserAnswers
+          ? userAns === q.correct
+          : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
+        const optsHtml = Array.isArray(q.options)
+          ? `<ul class="print-guide-opts">
+              ${q.options
+                .map((optText, optIdx) => {
+                  const isCorrectOpt = optIdx === q.correct;
+                  const isUserWrong = hasUserAnswers && userAns === optIdx && !isCorrectOpt;
+                  const cls = isCorrectOpt ? 'is-correct' : isUserWrong ? 'is-user-wrong' : '';
+                  const mark = isCorrectOpt ? ' ✅' : isUserWrong ? ' ❌ (sua resposta)' : '';
+                  return `<li class="${cls}">${letters[optIdx]}) ${escapeHtml(optText)}${mark}</li>`;
+                })
+                .join('')}
+            </ul>`
+          : '';
+        return `
+          <div class="print-guide-item">
+            <p><strong>Questão ${idx + 1}${q._sourceExamTitle ? ` (${escapeHtml(q._sourceExamTitle)})` : ''} • ${isRight ? '✅ Acertou' : '❌ Errou'}</strong></p>
+            <p>${escapeHtml(q.text)}</p>
+            ${optsHtml}
+            <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <header class="print-guide-header">
+        <h1>📝 Gabarito Comentado — ${escapeHtml(subj.title)} (${escapeHtml(examObj.title)})</h1>
+        <p>Nota: ${escapeHtml(score)}/${escapeHtml(totalQ)}${escapeHtml(durPart)} • Filtro: ${escapeHtml(filterLabel)}</p>
+      </header>
+      <section class="print-guide-section">
+        ${itemsHtml || '<p>Nenhuma questão visível para imprimir neste filtro.</p>'}
+      </section>
+    `;
   }
 
   function renderExamResultView({ subjKey, subj, st, examObj, score, passed, userAnswers, wrongQuestions, isHistoryReview = false, historyIndex = null, isErrorDrill = false, isPracticeMode = false, dayNumber = 1, durationSeconds = null, comparisonNote = '', overcameKeys = null }) {
@@ -3673,7 +3874,40 @@
 
     const reviewContainer = document.getElementById('result-review-container');
     reviewContainer.innerHTML = '';
-    activeResultReviewContext = { subj, examObj, userAnswers, hasUserAnswers };
+    activeResultReviewContext = {
+      subj,
+      examObj,
+      userAnswers,
+      hasUserAnswers,
+      wrongById,
+      wrongByNum,
+      score,
+      passed,
+      durationSeconds,
+    };
+
+    const subjectStats = collectResultSubjectStats({ subjKey, subj, examObj, userAnswers, hasUserAnswers, wrongById, wrongByNum });
+    let breakdownEl = document.getElementById('result-subject-breakdown');
+    if (subjectStats.length >= 2) {
+      if (!breakdownEl) {
+        breakdownEl = document.createElement('div');
+        breakdownEl.id = 'result-subject-breakdown';
+        breakdownEl.className = 'result-subject-breakdown';
+        ctaContainer.insertAdjacentElement('beforebegin', breakdownEl);
+      }
+      breakdownEl.innerHTML = subjectStats
+        .map((s) => {
+          const pct = s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0;
+          const cls = s.correct === s.total ? 'is-passed' : pct < 60 ? 'is-attention' : '';
+          const icon = s.correct === s.total ? ' ✅' : pct < 60 ? ' ⚠️' : '';
+          return `<span class="result-subject-chip ${cls}">${escapeHtml(s.title)}: ${s.correct}/${s.total} (${pct}%)${icon}</span>`;
+        })
+        .join('');
+      breakdownEl.hidden = false;
+    } else if (breakdownEl) {
+      breakdownEl.innerHTML = '';
+      breakdownEl.hidden = true;
+    }
 
     examObj.questions.forEach((q, idx) => {
       const userAns = hasUserAnswers ? userAnswers[idx] : null;
@@ -4174,95 +4408,173 @@
     return lines.join('\n');
   }
 
-  function buildStudyGuideText() {
+  function collectStudyGuideData(scope = studyGuideScope) {
     const subjects = getSubjectsMap();
+    const includeErrors = scope !== 'starred';
+    const includeStarred = scope !== 'errors';
+    const seenStarredCardIds = new Set();
+    const seenStarredQuestionKeys = new Set();
+    const subjectSections = [];
+
+    if (includeErrors) {
+      for (const key of ['quimica', 'biologia', 'fisica']) {
+        const subj = subjects[key];
+        const st = appState.subjects[key];
+        if (!subj || !st) continue;
+        const pendingVf = getPendingVfErrorCards(subj, st).map((c) => {
+          const isStarred = isStarredItem('cards', c.id);
+          if (isStarred) seenStarredCardIds.add(c.id);
+          return { ...c, _isStarred: isStarred };
+        });
+        const pendingExam = getPendingExamErrorQuestions(subj, st).map((q) => {
+          const starKey = `${key}:${q._errorKey}`;
+          const isStarred = isStarredItem('questions', starKey);
+          if (isStarred) seenStarredQuestionKeys.add(starKey);
+          return { ...q, _isStarred: isStarred };
+        });
+        if (pendingVf.length === 0 && pendingExam.length === 0) continue;
+        subjectSections.push({ key, title: subj.title, pendingVf, pendingExam });
+      }
+    }
+
+    let extraStarredCards = [];
+    let extraStarredQuestions = [];
+    let alreadyIncludedStarredCount = 0;
+    if (includeStarred) {
+      const allStarredCards = collectStarredCards();
+      const allStarredQuestions = collectStarredQuestions();
+      if (includeErrors) {
+        extraStarredCards = allStarredCards.filter((c) => !seenStarredCardIds.has(c.id));
+        extraStarredQuestions = allStarredQuestions.filter((q) => !seenStarredQuestionKeys.has(q._practiceKey));
+        alreadyIncludedStarredCount =
+          (allStarredCards.length - extraStarredCards.length) +
+          (allStarredQuestions.length - extraStarredQuestions.length);
+      } else {
+        extraStarredCards = allStarredCards;
+        extraStarredQuestions = allStarredQuestions;
+      }
+    }
+
+    return {
+      scope,
+      subjectSections,
+      extraStarredCards,
+      extraStarredQuestions,
+      alreadyIncludedStarredCount,
+    };
+  }
+
+  function getStudyGuideScopeMeta(scope = studyGuideScope) {
+    if (scope === 'errors') {
+      return {
+        label: 'Apenas Erros Pendentes',
+        emptyMsg: '🎉 Nenhum erro pendente no momento! Tudo revisado.',
+      };
+    }
+    if (scope === 'starred') {
+      return {
+        label: 'Apenas Favoritas ⭐',
+        emptyMsg: '⭐ Nenhum item favoritado no momento. Use ☆ / ⭐ nos cartões, provas ou painel.',
+      };
+    }
+    return {
+      label: 'Erros pendentes + ⭐ Favoritas',
+      emptyMsg: '🎉 Nenhum erro pendente nem item favoritado no momento! Tudo revisado.',
+    };
+  }
+
+  function buildStudyGuideText(scope = studyGuideScope) {
     const letters = ['A', 'B', 'C', 'D'];
+    const {
+      subjectSections,
+      extraStarredCards,
+      extraStarredQuestions,
+      alreadyIncludedStarredCount,
+    } = collectStudyGuideData(scope);
+    const { label, emptyMsg } = getStudyGuideScopeMeta(scope);
     const sections = [];
 
-    for (const key of ['quimica', 'biologia', 'fisica']) {
-      const subj = subjects[key];
-      const st = appState.subjects[key];
-      if (!subj || !st) continue;
-      const pendingVf = getPendingVfErrorCards(subj, st);
-      const pendingExam = getPendingExamErrorQuestions(subj, st);
-      if (pendingVf.length === 0 && pendingExam.length === 0) continue;
-
-      const block = [`🔹 *${subj.title.toUpperCase()}*`];
-      if (pendingVf.length > 0) {
-        block.push(`_Flashcards V/F pendentes (${pendingVf.length}):_`);
-        pendingVf.forEach((c) => {
-          block.push(`• [${c.topic}] (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`);
+    for (const sec of subjectSections) {
+      const block = [`🔹 *${sec.title.toUpperCase()}*`];
+      if (sec.pendingVf.length > 0) {
+        block.push(`_Flashcards V/F pendentes (${sec.pendingVf.length}):_`);
+        sec.pendingVf.forEach((c) => {
+          const starMark = c._isStarred ? ' ⭐' : '';
+          block.push(`• [${c.topic}]${starMark} (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`);
         });
       }
-      if (pendingExam.length > 0) {
-        block.push(`_Questões de Prova pendentes (${pendingExam.length}):_`);
-        pendingExam.forEach((q) => {
+      if (sec.pendingExam.length > 0) {
+        block.push(`_Questões de Prova pendentes (${sec.pendingExam.length}):_`);
+        sec.pendingExam.forEach((q) => {
           const ansLetter = letters[q.correct] || '?';
           const ansText = q.options?.[q.correct] || '';
-          block.push(`• (${q._sourceExamTitle || 'Prova'}) ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`);
+          const starMark = q._isStarred ? ' ⭐' : '';
+          block.push(`• (${q._sourceExamTitle || 'Prova'})${starMark} ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`);
         });
       }
       sections.push(block.join('\n'));
     }
 
-    const starredCards = collectStarredCards();
-    const starredQuestions = collectStarredQuestions();
-    if (starredCards.length > 0 || starredQuestions.length > 0) {
-      const starBlock = [`⭐ *FAVORITAS / DÚVIDAS (${starredCards.length + starredQuestions.length})*`];
-      starredCards.forEach((c) => {
+    if (extraStarredCards.length > 0 || extraStarredQuestions.length > 0) {
+      const heading = scope === 'all' && alreadyIncludedStarredCount > 0
+        ? `⭐ *OUTRAS FAVORITAS / DÚVIDAS (${extraStarredCards.length + extraStarredQuestions.length})*`
+        : `⭐ *FAVORITAS / DÚVIDAS (${extraStarredCards.length + extraStarredQuestions.length})*`;
+      const starBlock = [heading];
+      extraStarredCards.forEach((c) => {
         starBlock.push(`• [${c._subjTitle} • ${c.topic}] (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`);
       });
-      starredQuestions.forEach((q) => {
+      extraStarredQuestions.forEach((q) => {
         const ansLetter = letters[q.correct] || '?';
         const ansText = q.options?.[q.correct] || '';
         starBlock.push(`• (${q._sourceExamTitle || q._subjTitle}) ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`);
       });
       sections.push(starBlock.join('\n'));
+    } else if (scope === 'all' && alreadyIncludedStarredCount > 0) {
+      sections.push(`⭐ _Todos os ${alreadyIncludedStarredCount} item(ns) favoritado(s) já estão marcados com ⭐ acima._`);
     }
 
     if (sections.length === 0) {
-      return `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*\n📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)})\n\n🎉 Nenhum erro pendente nem item favoritado no momento! Tudo revisado.`;
+      return `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*\n📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}\n\n${emptyMsg}`;
     }
 
     return [
       `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*`,
-      `📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)})`,
+      `📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}`,
       '',
       ...sections.flatMap((s) => [s, '']),
     ].join('\n').trim();
   }
 
-  function buildStudyGuidePrintHtml() {
-    const subjects = getSubjectsMap();
+  function buildStudyGuidePrintHtml(scope = studyGuideScope) {
     const letters = ['A', 'B', 'C', 'D'];
+    const {
+      subjectSections,
+      extraStarredCards,
+      extraStarredQuestions,
+      alreadyIncludedStarredCount,
+    } = collectStudyGuideData(scope);
+    const { label, emptyMsg } = getStudyGuideScopeMeta(scope);
     const sectionBlocks = [];
 
-    for (const key of ['quimica', 'biologia', 'fisica']) {
-      const subj = subjects[key];
-      const st = appState.subjects[key];
-      if (!subj || !st) continue;
-      const pendingVf = getPendingVfErrorCards(subj, st);
-      const pendingExam = getPendingExamErrorQuestions(subj, st);
-      if (pendingVf.length === 0 && pendingExam.length === 0) continue;
-
-      const vfHtml = pendingVf.length > 0
-        ? `<h3>Flashcards V/F pendentes (${pendingVf.length})</h3>
-           ${pendingVf.map((c) => `
+    for (const sec of subjectSections) {
+      const vfHtml = sec.pendingVf.length > 0
+        ? `<h3>Flashcards V/F pendentes (${sec.pendingVf.length})</h3>
+           ${sec.pendingVf.map((c) => `
              <div class="print-guide-item">
-               <p><strong>[${escapeHtml(c.topic)}] (${c.answer ? 'V' : 'F'})</strong> ${escapeHtml(c.statement)}</p>
+               <p><strong>[${escapeHtml(c.topic)}]${c._isStarred ? ' ⭐' : ''} (${c.answer ? 'V' : 'F'})</strong> ${escapeHtml(c.statement)}</p>
                <p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>
              </div>
            `).join('')}`
         : '';
 
-      const examHtml = pendingExam.length > 0
-        ? `<h3>Questões de Prova pendentes (${pendingExam.length})</h3>
-           ${pendingExam.map((q) => {
+      const examHtml = sec.pendingExam.length > 0
+        ? `<h3>Questões de Prova pendentes (${sec.pendingExam.length})</h3>
+           ${sec.pendingExam.map((q) => {
              const ansLetter = letters[q.correct] || '?';
              const ansText = q.options?.[q.correct] || '';
              return `
                <div class="print-guide-item">
-                 <p><strong>(${escapeHtml(q._sourceExamTitle || 'Prova')})</strong> ${escapeHtml(q.text)}</p>
+                 <p><strong>(${escapeHtml(q._sourceExamTitle || 'Prova')})${q._isStarred ? ' ⭐' : ''}</strong> ${escapeHtml(q.text)}</p>
                  <p><strong>Gabarito: ${ansLetter})</strong> ${escapeHtml(ansText)}</p>
                  <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
                </div>
@@ -4270,19 +4582,17 @@
            }).join('')}`
         : '';
 
-      sectionBlocks.push(`<section class="print-guide-section"><h2>${escapeHtml(subj.title)}</h2>${vfHtml}${examHtml}</section>`);
+      sectionBlocks.push(`<section class="print-guide-section"><h2>${escapeHtml(sec.title)}</h2>${vfHtml}${examHtml}</section>`);
     }
 
-    const starredCards = collectStarredCards();
-    const starredQuestions = collectStarredQuestions();
-    if (starredCards.length > 0 || starredQuestions.length > 0) {
-      const starCardsHtml = starredCards.map((c) => `
+    if (extraStarredCards.length > 0 || extraStarredQuestions.length > 0) {
+      const starCardsHtml = extraStarredCards.map((c) => `
         <div class="print-guide-item">
           <p><strong>[${escapeHtml(c._subjTitle)} • ${escapeHtml(c.topic)}] (${c.answer ? 'V' : 'F'})</strong> ${escapeHtml(c.statement)}</p>
           <p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>
         </div>
       `).join('');
-      const starQuestionsHtml = starredQuestions.map((q) => {
+      const starQuestionsHtml = extraStarredQuestions.map((q) => {
         const ansLetter = letters[q.correct] || '?';
         const ansText = q.options?.[q.correct] || '';
         return `
@@ -4293,22 +4603,26 @@
           </div>
         `;
       }).join('');
+      const heading = scope === 'all' && alreadyIncludedStarredCount > 0
+        ? `⭐ Outras Favoritas / Dúvidas (${extraStarredCards.length + extraStarredQuestions.length})`
+        : `⭐ Favoritas / Dúvidas (${extraStarredCards.length + extraStarredQuestions.length})`;
       sectionBlocks.push(`
         <section class="print-guide-section">
-          <h2>⭐ Favoritas / Dúvidas (${starredCards.length + starredQuestions.length})</h2>
+          <h2>${heading}</h2>
           ${starCardsHtml}
           ${starQuestionsHtml}
         </section>
       `);
+    } else if (scope === 'all' && alreadyIncludedStarredCount > 0) {
+      sectionBlocks.push(`<p class="print-guide-exp">⭐ Todos os ${alreadyIncludedStarredCount} item(ns) favoritado(s) já estão marcados com ⭐ acima.</p>`);
     }
 
-    const emptyHtml = '<p>🎉 Nenhum erro pendente nem item favoritado no momento! Tudo revisado.</p>';
     return `
       <header class="print-guide-header">
         <h1>📖 Guia de Revisão — Pantoja (8º Ano)</h1>
-        <p>Dia ${escapeHtml(appState.dayNumber || 1)} (${escapeHtml(formatDateBR(appState.currentDay))})</p>
+        <p>Dia ${escapeHtml(appState.dayNumber || 1)} (${escapeHtml(formatDateBR(appState.currentDay))}) • ${escapeHtml(label)}</p>
       </header>
-      ${sectionBlocks.length > 0 ? sectionBlocks.join('') : emptyHtml}
+      ${sectionBlocks.length > 0 ? sectionBlocks.join('') : `<p>${escapeHtml(emptyMsg)}</p>`}
     `;
   }
 
@@ -4316,19 +4630,27 @@
     const ta = document.getElementById('report-textarea');
     const labelEl = document.getElementById('report-textarea-label');
     const tabsEl = document.getElementById('report-preview-tabs');
+    const scopeBarEl = document.getElementById('report-guide-scope-bar');
     if (tabsEl) {
       for (const btn of tabsEl.querySelectorAll('button[data-preview]')) {
         btn.className = btn.dataset.preview === reportPreviewMode ? 'btn-xs primary' : 'btn-xs outline secondary';
       }
     }
+    if (scopeBarEl) {
+      scopeBarEl.hidden = reportPreviewMode !== 'guide';
+      for (const btn of scopeBarEl.querySelectorAll('button[data-scope]')) {
+        btn.className = btn.dataset.scope === studyGuideScope ? 'btn-xs primary' : 'btn-xs outline secondary';
+      }
+    }
     if (labelEl) {
+      const { label } = getStudyGuideScopeMeta(studyGuideScope);
       labelEl.textContent = reportPreviewMode === 'guide'
-        ? 'Guia de Revisão (Erros pendentes + ⭐ Favoritas, sem JSON):'
+        ? `Guia de Revisão (${label}, sem JSON):`
         : 'Resumo para WhatsApp + JSON de Save:';
     }
     if (ta) {
       ta.value = reportPreviewMode === 'guide'
-        ? buildStudyGuideText()
+        ? buildStudyGuideText(studyGuideScope)
         : generateReportAndSaveText();
     }
   }
@@ -4337,6 +4659,14 @@
     const btn = e.target.closest('button[data-preview]');
     if (!btn) return;
     reportPreviewMode = btn.dataset.preview === 'guide' ? 'guide' : 'report';
+    updateReportTextarea();
+  });
+
+  document.getElementById('report-guide-scope-bar')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-scope]');
+    if (!btn) return;
+    const nextScope = btn.dataset.scope;
+    studyGuideScope = nextScope === 'errors' || nextScope === 'starred' ? nextScope : 'all';
     updateReportTextarea();
   });
 
@@ -4437,12 +4767,13 @@
   });
 
   document.getElementById('btn-download-study-guide')?.addEventListener('click', () => {
-    const guideText = buildStudyGuideText();
+    const guideText = buildStudyGuideText(studyGuideScope);
+    const scopeSuffix = studyGuideScope === 'all' ? '' : `-${studyGuideScope}`;
     const blob = new Blob([guideText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pantoja-guia-revisao-dia-${appState.dayNumber || 1}-${appState.currentDay}.txt`;
+    a.download = `pantoja-guia-revisao${scopeSuffix}-dia-${appState.dayNumber || 1}-${appState.currentDay}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -4453,7 +4784,10 @@
   document.getElementById('btn-print-study-guide')?.addEventListener('click', () => {
     const printArea = document.getElementById('print-study-guide-area');
     if (!printArea) return;
-    printArea.innerHTML = buildStudyGuidePrintHtml();
+    printArea.innerHTML = buildStudyGuidePrintHtml(studyGuideScope);
+    if (examPausedByDialog) {
+      examPausedForPrint = true;
+    }
     if (dialogReport?.open) {
       dialogReport.close();
     }

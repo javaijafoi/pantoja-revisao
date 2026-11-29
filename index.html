@@ -259,6 +259,7 @@
             <button type="button" class="btn-sm outline secondary" id="btn-filter-starred" data-filter="starred">⭐ Favoritas (0)</button>
           </div>
           <button type="button" class="btn-sm outline secondary" id="btn-toggle-all-explanations">📖 Abrir comentários</button>
+          <button type="button" class="btn-sm outline secondary" id="btn-print-exam-result" title="Imprimir ou salvar em PDF o gabarito comentado visível">🖨️ Imprimir Gabarito</button>
         </div>
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
@@ -285,6 +286,11 @@
       <div class="report-preview-tabs" id="report-preview-tabs" role="group" aria-label="Modo de visualização do relatório">
         <button type="button" class="btn-xs primary" data-preview="report">📊 Relatório + Save (WhatsApp)</button>
         <button type="button" class="btn-xs outline secondary" data-preview="guide">📖 Guia de Revisão (Erros + ⭐)</button>
+      </div>
+      <div class="report-guide-scope-bar" id="report-guide-scope-bar" role="group" aria-label="Escopo do guia de revisão" hidden>
+        <button type="button" class="btn-xs primary" data-scope="all">Tudo (Erros + ⭐)</button>
+        <button type="button" class="btn-xs outline secondary" data-scope="errors">⚠️ Só Erros</button>
+        <button type="button" class="btn-xs outline secondary" data-scope="starred">⭐ Só Favoritas</button>
       </div>
 
       <label for="report-textarea"><strong id="report-textarea-label">Resumo para WhatsApp + JSON de Save:</strong></label>

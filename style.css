@@ -577,6 +577,18 @@ body {
   margin-bottom: 0;
 }
 
+.attention-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
+
+.attention-card-actions button {
+  margin-bottom: 0;
+}
+
 .history-wrong-details {
   margin-top: 0.2rem;
 }
@@ -1495,6 +1507,17 @@ dialog::backdrop {
   margin-bottom: 0;
 }
 
+.report-guide-scope-bar {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.report-guide-scope-bar button {
+  margin-bottom: 0;
+}
+
 .dialog-btn-grid {
   margin-bottom: 0.5rem;
 }
@@ -1769,6 +1792,36 @@ dialog::backdrop {
   color: var(--pico-primary);
 }
 
+.result-subject-breakdown {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+.result-subject-chip {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-sectioning-background-color);
+}
+
+.result-subject-chip.is-passed {
+  border-color: var(--vf-true-color);
+  background: var(--vf-true-bg);
+  color: var(--vf-true-color);
+}
+
+.result-subject-chip.is-attention {
+  border-color: var(--vf-false-color);
+  background: var(--vf-false-bg);
+  color: var(--vf-false-color);
+}
+
 .result-overcame-badge {
   display: inline-block;
   font-size: 0.72rem;
@@ -1852,6 +1905,28 @@ dialog::backdrop {
   .print-guide-exp {
     color: #374151 !important;
     font-size: 0.82rem !important;
+  }
+
+  .print-guide-opts {
+    list-style: none;
+    padding-left: 0;
+    margin: 0.25rem 0;
+  }
+
+  .print-guide-opts li {
+    font-size: 0.84rem;
+    padding: 0.12rem 0.35rem;
+    border-radius: 4px;
+    color: #111827;
+  }
+
+  .print-guide-opts li.is-correct {
+    font-weight: 700;
+    background: #ecfdf5;
+  }
+
+  .print-guide-opts li.is-user-wrong {
+    background: #fef2f2;
   }
 }
 

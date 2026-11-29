@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-29 (Atualização 15)] — Raio-X por frente no gabarito misto, Guia de Revisão sem duplicação e ações diretas no Painel
+
+### Melhorias implementadas
+1. **Raio-X por frente no Gabarito Misto, impressão do Gabarito Comentado e correção do cronômetro (`index.html`, `app.js`, `style.css`)**
+   - Adicionado `collectResultSubjectStats()` para exibir o bloco `#result-subject-breakdown` no topo do **Gabarito Comentado** (`renderExamResultView()`) com a pontuação e o percentual de acertos por matéria (`Química`, `Biologia`, `Física`) sempre que o simulado ou treino envolver 2 ou mais frentes.
+   - Adicionado o botão **🖨️ Imprimir Gabarito** (`#btn-print-exam-result` + `buildExamResultPrintHtml()`) no cabeçalho do Gabarito Comentado, gerando impressão limpa das questões visíveis (respeitando o filtro ativo *Todas*, *Apenas Erros* ou *⭐ Favoritas*).
+   - Corrigida a retomada prematura do cronômetro ao clicar em **🖨️ Imprimir Guia** (`#btn-print-study-guide`): adicionado `examPausedForPrint` com retomada apenas no evento `afterprint` quando o modal houver pausado uma prova em andamento.
+
+2. **Guia de Revisão sem duplicação de itens e filtro de escopo (`index.html`, `app.js`, `style.css`)**
+   - Extraído o helper compartilhado `collectStudyGuideData(scope)` consumido por `buildStudyGuideText()` e `buildStudyGuidePrintHtml()`, evitando que cartões V/F ou questões de prova que sejam simultaneamente erro pendente e **⭐ Favorita** sejam repetidos duas vezes (marcando-os com `⭐` na própria frente e listando no bloco final apenas as favoritas adicionais).
+   - Adicionada a barra de escopo `#report-guide-scope-bar` na aba **📖 Guia de Revisão** do modal `#dialog-report` (**Tudo (Erros + ⭐)**, **⚠️ Só Erros** e **⭐ Só Favoritas**), aplicada em tempo real na pré-visualização, na cópia sem JSON (`#btn-copy-study-guide`), no download `.txt` (`#btn-download-study-guide`) e na impressão (`#btn-print-study-guide`).
+
+3. **Ações rápidas nos acordões do Painel e proteção contra reinício acidental dos 30 V/F (`app.js`, `style.css`)**
+   - Adicionados botões diretos de **☆ Favoritar / ⭐ Favorita** e **💬 Copiar dúvida** (`.attention-card-actions`) dentro dos itens expansíveis de **🎯 Pontos de atenção V/F** e **🧠 Pendências de Prova** em `renderDashboard()` (com suporte a `includeUserChoice` em `buildSingleVfCardWhatsAppText()` e atualização imediata da barra mista via `renderGlobalDaySummary()`), além de remover o corte fixo de 6 pendências de prova.
+   - Adicionada confirmação em dois cliques (janela de 4 segundos, `data-needs-confirm="true"`) no botão **🔄 Revisar 30 V/F Novamente** quando os 30 cartões da frente já estiverem dominados (`vfDone === true`), evitando reiniciar o deck por toque acidental.
+
+---
+
 ## [2026-11-29 (Atualização 14)] — Dúvida nos Flashcards V/F, evolução no Gabarito, Guia de Revisão imprimível e correções de estado
 
 ### Melhorias implementadas
