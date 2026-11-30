@@ -166,6 +166,7 @@
         theme: 'light',
         examFocusMode: false,
         examAutoAdvance: false,
+        vfAutoAdvance: false,
         examDrafts: {},
         examDraftFlags: {},
         examDraftTimers: {},
@@ -189,6 +190,9 @@
     }
     if (typeof saved.examAutoAdvance !== 'boolean') {
       saved.examAutoAdvance = false;
+    }
+    if (typeof saved.vfAutoAdvance !== 'boolean') {
+      saved.vfAutoAdvance = false;
     }
     if (!saved.examDrafts || typeof saved.examDrafts !== 'object') {
       saved.examDrafts = {};
@@ -404,6 +408,8 @@
   let examFocusMode = Boolean(appState.examFocusMode);
   let examAutoAdvance = Boolean(appState.examAutoAdvance);
   let examAutoAdvanceTimer = null;
+  let vfAutoAdvance = Boolean(appState.vfAutoAdvance);
+  let vfAutoAdvanceTimer = null;
   let examCurrentIndex = 0;
   let examAccumulatedSeconds = 0;
   let examStartedAt = null;
@@ -674,8 +680,26 @@
     }
   }
 
+  function clearVfAutoAdvanceTimer() {
+    if (vfAutoAdvanceTimer) {
+      clearTimeout(vfAutoAdvanceTimer);
+      vfAutoAdvanceTimer = null;
+    }
+  }
+
+  function updateVfAutoAdvanceButton() {
+    const btn = document.getElementById('btn-vf-fast-advance');
+    if (!btn) return;
+    btn.classList.toggle('is-active', vfAutoAdvance);
+    btn.setAttribute('aria-pressed', vfAutoAdvance ? 'true' : 'false');
+    btn.textContent = vfAutoAdvance ? '⚡ Rápido: ON' : '⚡ Rápido: OFF';
+  }
+
   // Views switcher
   function showView(viewId, scrollToTop = true) {
+    if (viewId !== 'view-flashcards') {
+      clearVfAutoAdvanceTimer();
+    }
     const examView = document.getElementById('view-exam');
     if (viewId !== 'view-exam') {
       clearExamAutoAdvanceTimer();
@@ -1246,6 +1270,41 @@
         `
         : '';
 
+      let vfBox0Count = 0;
+      let vfBox1Count = 0;
+      let vfBox2Count = 0;
+      const vfMapPillsHtml = subj.cards
+        .map((c, idx) => {
+          const box = st.cardBoxes[c.id] || 0;
+          if (box >= 2) vfBox2Count++;
+          else if (box === 1) vfBox1Count++;
+          else vfBox0Count++;
+          const hasPendingErr = (st.cardErrorsTotal?.[c.id] || 0) > 0 && !(st.resolvedVfErrors && st.resolvedVfErrors[c.id]);
+          const isCardStarred = isStarredItem('cards', c.id);
+          const boxCls = box >= 2 ? 'is-box-2' : box === 1 ? 'is-box-1' : 'is-box-0';
+          const errCls = hasPendingErr ? ' has-error' : '';
+          const boxLabel = box >= 2 ? 'Dominado (Caixa 2)' : `Caixa ${box} (${box}/2 acertos)`;
+          const errLabel = hasPendingErr ? ` • ${st.cardErrorsTotal[c.id]}x erro(s)` : '';
+          const starLabel = isCardStarred ? ' • ⭐ Favorita' : '';
+          const starBadge = isCardStarred ? '<span class="vf-map-star" aria-hidden="true">★</span>' : '';
+          return `<button type="button" class="vf-map-pill ${boxCls}${errCls}" data-action="inspect-vf-card" data-subject="${key}" data-card-id="${escapeHtml(c.id)}" title="#${idx + 1} ${escapeHtml(c.topic)} — ${boxLabel}${errLabel}${starLabel} (clique para abrir no Glossário)"><span>${idx + 1}</span>${starBadge}</button>`;
+        })
+        .join('');
+      const vfMapHtml = `
+        <details class="exam-history-details">
+          <summary>🃏 Mapa dos ${totalCards} Cards V/F (C0: ${vfBox0Count} • C1: ${vfBox1Count} • ✅ ${vfBox2Count})</summary>
+          <div class="vf-map-legend">
+            <span>⬜ Caixa 0 (${vfBox0Count})</span>
+            <span>🟨 Caixa 1 (${vfBox1Count})</span>
+            <span>🟩 Dominados (${vfBox2Count})</span>
+            <span>🔻 Borda inferior = erro pendente</span>
+          </div>
+          <div class="vf-map-grid">
+            ${vfMapPillsHtml}
+          </div>
+        </details>
+      `;
+
       const bestByExamId = new Map();
       (st.examHistory || []).forEach((h, idx) => {
         const matchedExam = subj.exams.find((ex) => ex.id === h.examId) || subj.exams.find((ex) => ex.title === h.examTitle);
@@ -1442,6 +1501,7 @@
                 : ''
             }
           </div>
+          ${vfMapHtml}
           ${examMapHtml}
           ${attentionHtml}
           ${examPendingHtml}
@@ -1532,6 +1592,15 @@
       openExamErrorDrill(subjKey);
     } else if (action === 'start-subject-practice') {
       openSubjectCompletedPractice(subjKey);
+    } else if (action === 'inspect-vf-card') {
+      const subj = getSubjectsMap()[subjKey];
+      const card = subj?.cards?.find((c) => c.id === btn.dataset.cardId);
+      if (!subj || !card) return;
+      openGlossaryWithFilter({
+        source: 'cards',
+        subject: subjKey,
+        query: extractTopicSearchQuery(card.topic),
+      });
     } else if (action === 'review-history-exam') {
       openHistoryExamResult(subjKey, Number(btn.dataset.historyIndex));
     } else if (action === 'retake-history-exam') {
@@ -2036,7 +2105,9 @@
   }
 
   function renderCurrentFlashcard() {
+    clearVfAutoAdvanceTimer();
     updateLeitnerCounters();
+    updateVfAutoAdvanceButton();
     const { subj, st, isErrorMode, isMixedErrorMode, isCustomMode, isIsolatedMode, cards, queue, setQueue, boxes } = getVfRuntime();
     const listEl = document.getElementById('vf-swipe-list');
     const feedbackBox = document.getElementById('vf-feedback-box');
@@ -2366,6 +2437,7 @@
   }
 
   function showCardFeedback(cardObj, userAnswerBoolean, isCorrect, nextBox, queueEmpty) {
+    clearVfAutoAdvanceTimer();
     if (document.getElementById('view-flashcards')?.hidden) return;
     const swipeHint = document.getElementById('vf-swipe-hint');
     const keyboardHint = document.getElementById('vf-keyboard-hint');
@@ -2429,6 +2501,17 @@
 
     feedbackBox.hidden = false;
     btnNextCard.focus();
+
+    if (vfAutoAdvance && isCorrect) {
+      vfAutoAdvanceTimer = setTimeout(() => {
+        vfAutoAdvanceTimer = null;
+        if (document.getElementById('view-flashcards')?.hidden || feedbackBox.hidden) return;
+        lastVfUndoSnapshot = null;
+        currentFeedbackCardId = null;
+        currentFeedbackContext = null;
+        renderCurrentFlashcard();
+      }, 950);
+    }
   }
 
   function buildSingleVfCardWhatsAppText({ cardObj, userAnswerBoolean = false, isCorrect = false, includeUserChoice = true }) {
@@ -2458,7 +2541,19 @@
     return lines.join('\n');
   }
 
+  document.getElementById('btn-vf-fast-advance')?.addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
+    vfAutoAdvance = !vfAutoAdvance;
+    appState.vfAutoAdvance = vfAutoAdvance;
+    saveState();
+    updateVfAutoAdvanceButton();
+    showToast(vfAutoAdvance
+      ? '⚡ Avanço rápido V/F ativado (avança só nos acertos)!'
+      : '⚡ Avanço rápido V/F desativado.');
+  });
+
   document.getElementById('btn-vf-open-glossary')?.addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
     if (!currentFeedbackContext?.cardObj) return;
     const card = currentFeedbackContext.cardObj;
     const subjKey = getVfCardSubjectKey(card);
@@ -2470,6 +2565,7 @@
   });
 
   document.getElementById('btn-copy-vf-doubt')?.addEventListener('click', async () => {
+    clearVfAutoAdvanceTimer();
     if (!currentFeedbackContext) return;
     const text = buildSingleVfCardWhatsAppText(currentFeedbackContext);
     const copied = await copyTextToClipboard(text);
@@ -2477,6 +2573,7 @@
   });
 
   document.getElementById('btn-star-vf')?.addEventListener('click', (e) => {
+    clearVfAutoAdvanceTimer();
     if (!currentFeedbackCardId) return;
     const isStarred = toggleStarItem('cards', currentFeedbackCardId);
     applyStarButtonVisual(e.currentTarget, isStarred, false);
@@ -2485,6 +2582,7 @@
   });
 
   document.getElementById('btn-undo-vf')?.addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
     const snap = lastVfUndoSnapshot;
     if (!snap || snap.sessionSubjectKey !== activeSubjectKey || snap.sessionMode !== vfSession.mode) return;
     const { isIsolatedMode, setQueue, boxes } = getVfRuntime();
@@ -2567,6 +2665,7 @@
   });
 
   document.getElementById('btn-toggle-explanation').addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
     const expContent = document.getElementById('vf-explanation-content');
     const btn = document.getElementById('btn-toggle-explanation');
     const willShow = expContent.hidden;
@@ -2575,6 +2674,7 @@
   });
 
   document.getElementById('btn-next-card').addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
@@ -2582,6 +2682,7 @@
   });
 
   document.getElementById('btn-back-from-vf').addEventListener('click', () => {
+    clearVfAutoAdvanceTimer();
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
@@ -2610,6 +2711,7 @@
           return;
         }
         e.preventDefault();
+        clearVfAutoAdvanceTimer();
         lastVfUndoSnapshot = null;
         currentFeedbackCardId = null;
         currentFeedbackContext = null;
@@ -2790,8 +2892,16 @@
   }
 
   function renderExamView({ subjKey, subj, examObj, attemptLabel, noticeHtml, mode }) {
+    const prevExamView = document.getElementById('view-exam');
+    if (prevExamView && !prevExamView.hidden && activeExamObj) {
+      examAccumulatedSeconds = getElapsedExamSeconds();
+      examStartedAt = null;
+      persistExamDraftTimer();
+    }
+    stopExamTimer();
     clearExamAutoAdvanceTimer();
     examPausedByDialog = false;
+    examPausedForPrint = false;
     activeSubjectKey = subjKey;
     examSessionMode = mode;
     examFocusMode = Boolean(appState.examFocusMode);
@@ -4101,6 +4211,9 @@
         lines.push(`❌ Marquei: ${letters[userAns]}) ${q.options[userAns]}`);
       }
       lines.push(`✅ Gabarito: ${letters[q.correct]}) ${q.options[q.correct]}`);
+      if (q.explanation) {
+        lines.push(`💡 Comentário: ${q.explanation}`);
+      }
       lines.push('');
     });
 
@@ -4588,7 +4701,7 @@
         <div class="review-q-head">
           <span class="question-num">Questão ${idx + 1}${escapeHtml(formatQuestionSourceSuffix(q, idx, examObj?.title))} • ${isRight ? '✅ Acertou' : '❌ Errou'}${overcameBadgeHtml}</span>
           <div class="review-q-head-actions">
-            <button type="button" class="outline secondary btn-xs btn-glossary-from-q" data-q-index="${idx}" title="Buscar conceitos relacionados no Glossário">
+            <button type="button" class="outline secondary btn-xs btn-glossary-from-q" data-q-index="${idx}" title="Buscar conceitos relacionados no Glossário (atalho G)">
               🔍 Glossário
             </button>
             <button type="button" class="outline secondary btn-xs btn-star-toggle btn-star-q${isQStarred ? ' is-starred' : ''}" data-star-key="${escapeHtml(qStarKey)}" aria-pressed="${isQStarred ? 'true' : 'false'}" title="Marcar ou desmarcar esta questão como favorita/dúvida (atalho F)">
@@ -4760,6 +4873,14 @@
       if (copyBtn) {
         e.preventDefault();
         copyBtn.click();
+      }
+    } else if (key === 'g') {
+      const activeCard = document.querySelector(`#result-review-container .review-q-card[data-q-index="${activeResultCurrentIndex}"]:not([hidden])`)
+        || document.querySelector('#result-review-container .review-q-card:not([hidden])');
+      const glossaryBtn = activeCard?.querySelector('.btn-glossary-from-q');
+      if (glossaryBtn) {
+        e.preventDefault();
+        glossaryBtn.click();
       }
     } else if (key === 'p') {
       const printBtn = document.getElementById('btn-print-exam-result');
@@ -5623,6 +5744,8 @@
       checkDailyRollover();
       examFocusMode = Boolean(appState.examFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
+      vfAutoAdvance = Boolean(appState.vfAutoAdvance);
+      clearVfAutoAdvanceTimer();
       lastVfUndoSnapshot = null;
       saveState();
       applyTheme(appState.theme || 'light');
@@ -6263,7 +6386,7 @@
             : `<p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>`;
           return `
             <div class="print-guide-item">
-              <p><strong>${idx + 1}. (${escapeHtml(q._sourceExamTitle || q._subjTitle || 'Prova')})</strong> ${escapeHtml(q.text)}</p>
+              <p><strong>${idx + 1}. (${escapeHtml(formatGuideExamPrefix(q, q._subjTitle || 'Prova'))})</strong> ${escapeHtml(q.text)}</p>
               ${optsHtml}
               ${expHtml}
             </div>
@@ -6435,6 +6558,8 @@
         checkDailyRollover();
         examFocusMode = Boolean(appState.examFocusMode);
         examAutoAdvance = Boolean(appState.examAutoAdvance);
+        vfAutoAdvance = Boolean(appState.vfAutoAdvance);
+        clearVfAutoAdvanceTimer();
         lastVfUndoSnapshot = null;
         clearExamAutoAdvanceTimer();
         examPausedByDialog = false;
@@ -6464,6 +6589,8 @@
       appState = loadState();
       examFocusMode = Boolean(appState.examFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
+      vfAutoAdvance = Boolean(appState.vfAutoAdvance);
+      clearVfAutoAdvanceTimer();
       renderDashboard();
       updateReportTextarea();
       showView('view-dashboard');

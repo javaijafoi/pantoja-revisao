@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 21)] — Estabilidade ao trocar de prova, Avanço Rápido V/F e Mapa dos 30 Cards no Painel
+
+### Melhorias implementadas
+1. **Estabilidade do cronômetro ao trocar de prova, rastreabilidade no Glossário impresso e atalho `G` no Gabarito (`index.html`, `app.js`)**
+   - Atualizada `renderExamView()` para persistir o tempo decorrido (`persistExamDraftTimer()`), parar o cronômetro anterior e cancelar `examAutoAdvanceTimer` / estados residuais de modal sempre que um novo simulado ou treino for iniciado diretamente a partir de uma prova em andamento (como via Glossário).
+   - Atualizada `buildGlossaryPrintHtml()` para usar `formatGuideExamPrefix()`, preservando a numeração original (`• QN`) nas questões de prova impressas pelo Glossário, e atualizada `buildExamErrorsWhatsAppText()` para incluir `💡 Comentário` em cada questão copiada em lote via **💬 Copiar N erro(s) p/ dúvida**.
+   - Adicionado o atalho de teclado **`G`** no **Gabarito Comentado** (`#view-exam-result`) para abrir o Glossário na questão em foco (`.btn-glossary-from-q`), com legenda atualizada em `.result-keyboard-hint`.
+
+2. **⚡ Avanço Rápido Opcional nos Flashcards V/F (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o botão persistente **⚡ Rápido: OFF / ON** (`#btn-vf-fast-advance` / `appState.vfAutoAdvance`, normalizado em `loadState()` e sincronizado em restaurações/resets) no cabeçalho de `#view-flashcards`.
+   - Quando ativado, avança automaticamente para o próximo cartão (~950ms) apenas nos **acertos**, mantendo a pausa obrigatória com explicação aberta nos **erros** e cancelando o avanço imediatamente via `clearVfAutoAdvanceTimer()` se a aluna interagir com `↩️ Desfazer`, `💡 Ver Explicação`, `🔍 Ver tema`, `☆ Favoritar`, `💬 Copiar dúvida` ou mudar de tela.
+
+3. **🃏 Mapa dos 30 Cards V/F por Caixa Leitner no Painel (`app.js`, `style.css`)**
+   - Adicionado em cada matéria do Dashboard (`renderDashboard()`) o acordeão recolhível **🃏 Mapa dos 30 Cards V/F** com contagem por nível (`C0`, `C1`, `✅`) e grade responsiva `.vf-map-grid` de pílulas `1`–`30` coloridas por caixa (`.is-box-0`, `.is-box-1`, `.is-box-2`), destaque de erro pendente (`.has-error`) e estrela (`★`).
+   - Adicionada a ação `inspect-vf-card` para abrir diretamente o cartão clicado no `#dialog-glossary` já filtrado pela frente e pelo tópico correspondente.
+
+---
+
 ## [2026-11-30 (Atualização 20)] — Rastreabilidade no Guia/WhatsApp, atalho direto ao Glossário e produtividade no Simulado/Gabarito
 
 ### Melhorias implementadas
