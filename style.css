@@ -885,6 +885,16 @@ button.is-confirming {
   color: var(--vf-false-color);
 }
 
+.exam-nav-pill.is-filtered-out {
+  opacity: 0.36;
+  filter: grayscale(0.5);
+}
+
+.exam-nav-pill.is-filtered-out:hover,
+.exam-nav-pill.is-filtered-out:focus-visible {
+  opacity: 0.85;
+}
+
 #btn-toggle-exam-autoadvance.is-active {
   border-color: var(--pico-primary);
   background: var(--pico-primary-background);

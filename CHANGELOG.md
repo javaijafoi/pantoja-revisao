@@ -4,7 +4,26 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
-## [2026-11-29 (Atualização 16)] — Baixa real de erros em provas oficiais, filtro clicável por frente no Raio-X e ações rápidas no V/F e Glossário
+## [2026-11-29 (Atualização 17)] — Precisão na cópia de dúvidas, Glossário embaralhado/imprimível e Desafio Misto V/F
+
+### Melhorias implementadas
+1. **Correções de precisão na cópia de dúvidas, filtros do Gabarito e Pontos de Atenção V/F completos (`app.js`, `style.css`)**
+   - Atualizada `getPendingExamErrorQuestions()` para preservar `_sourceNumber` e `_sourceExamId`, e ajustada `buildSingleQuestionWhatsAppText()` junto ao listener `copy-exam-doubt` do Painel para exibir o número real da questão (em vez de sempre `Q1`) e evitar repetir o título da prova.
+   - Movida `applyResultReviewFilter('all')` em `renderExamResultView()` para depois da montagem de `#result-subject-breakdown` e dos cartões `.review-q-card`, além de marcar as pílulas fora do filtro ativo em `#result-question-nav` com `.is-filtered-out`.
+   - Removido o corte fixo de 5 itens em `🎯 Pontos de atenção V/F` dentro de `renderDashboard()`, exibindo todos os cartões com erro acumulado na lista rolável (com pendências priorizadas no topo).
+
+2. **Glossário com treino embaralhado e impressão limpa + cópia das questões visíveis no Gabarito (`index.html`, `app.js`)**
+   - Adicionado o controle **🔀 Embaralhar** (`#glossary-shuffle-practice`, integrado ao `#btn-glossary-clear-filters`) para variar a ordem ao iniciar **🎯 Treinar estes cards** ou **🧠 Treinar estas questões** pelo `#dialog-glossary`.
+   - Adicionado o botão **🖨️ Imprimir lista** (`#btn-print-glossary` + `buildGlossaryPrintHtml()`) no Glossário para imprimir ou salvar em PDF os cartões V/F ou questões filtradas (respeitando **🙈 Auto-teste** para gerar folha de exercícios sem gabarito e retomando o cronômetro no `afterprint` se aberto durante uma prova).
+   - Adicionado o botão **📋 Copiar visíveis** (`#btn-copy-visible-result` + `buildVisibleResultReviewText()`) no **Gabarito Comentado** para copiar de uma vez apenas as questões exibidas pelo filtro ativo (como erros de uma frente ou ⭐ Favoritas).
+
+3. **🃏 Desafio Misto V/F (15 cards das 3 frentes) na barra de revisão mista (`app.js`)**
+   - Implementados `openMixedVfChallenge()` e o botão **🃏 Desafio Misto V/F (15)** em `renderGlobalDaySummary()`, sorteando até 15 cartões equilibrados entre Química, Biologia e Física (priorizando erros pendentes e cartões ainda não dominados, com progresso diário preservado e baixa real em `resolvedVfErrors` ao dominar na Caixa 2).
+   - Atualizada a tela de conclusão de `isCustomMode` em `renderCurrentFlashcard()` para exibir cabeçalho específico e o botão **🃏 Sortear novo Desafio Misto V/F** ao concluir o desafio.
+
+---
+
+## [2026-11-29 (Atualização 16)] — Baixa real de erros em provas, filtro clicável por frente no Raio-X e ações rápidas no V/F e Glossário
 
 ### Melhorias implementadas
 1. **Baixa real de erros em provas oficiais, sincronização do cronômetro ao voltar e impressão com Raio-X (`app.js`, `style.css`)**

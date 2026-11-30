@@ -390,7 +390,7 @@
   let lastVfUndoSnapshot = null;
   let currentFeedbackCardId = null;
   let currentFeedbackContext = null;
-  let vfSession = { mode: 'daily', cards: null, queue: [], boxes: {} };
+  let vfSession = { mode: 'daily', cards: null, queue: [], boxes: {}, customKind: null, customHeading: null };
   let vfSessionStats = createEmptyVfSessionStats();
   let activeResultReviewContext = null;
   let activeResultFilterMode = 'all'; // 'all' | 'wrong' | 'starred'
@@ -693,19 +693,54 @@
     const resolved = st.resolvedExamErrors || {};
     const collected = new Map();
 
+    const resolveSourceQuestionMeta = (examId, wrongItem, fallbackTitle) => {
+      const q = findExamQuestion(subjData, examId, wrongItem);
+      if (!q) return null;
+      let sourceNum = Number(wrongItem.number);
+      let sourceExamTitle = fallbackTitle;
+      let sourceExamId = examId;
+      const matchedExam = subjData.exams.find((ex) => ex.id === examId);
+      if (matchedExam) {
+        const idx = matchedExam.questions.findIndex((cand) => cand === q || (q.id && cand.id === q.id));
+        if (idx !== -1) {
+          sourceNum = idx + 1;
+          sourceExamTitle = matchedExam.title || sourceExamTitle;
+          sourceExamId = matchedExam.id;
+        }
+      } else {
+        for (const ex of subjData.exams) {
+          const idx = ex.questions.findIndex((cand) => cand === q || (q.id && cand.id === q.id));
+          if (idx !== -1) {
+            sourceNum = idx + 1;
+            sourceExamTitle = ex.title || sourceExamTitle;
+            sourceExamId = ex.id;
+            break;
+          }
+        }
+      }
+      return {
+        q,
+        sourceNum: Number.isInteger(sourceNum) && sourceNum > 0 ? sourceNum : 1,
+        sourceExamTitle,
+        sourceExamId,
+      };
+    };
+
     if (Array.isArray(st.examHistory)) {
       for (const h of st.examHistory) {
         const wrongList = Array.isArray(h.wrongQuestions) ? h.wrongQuestions : [];
         for (const w of wrongList) {
-          const q = findExamQuestion(subjData, h.examId, w);
-          if (!q) continue;
-          const qKey = getExamQuestionKey(q, h.examId, w.number);
+          const meta = resolveSourceQuestionMeta(h.examId, w, h.examTitle);
+          if (!meta) continue;
+          const qKey = getExamQuestionKey(meta.q, h.examId, w.number);
           if (resolved[qKey]) continue;
           if (!collected.has(qKey)) {
             collected.set(qKey, {
-              ...q,
+              ...meta.q,
               _errorKey: qKey,
-              _sourceExamTitle: h.examTitle,
+              _sourceNumber: meta.sourceNum,
+              _sourceExamId: meta.sourceExamId,
+              _sourceExamTitle: meta.sourceExamTitle,
             });
           }
         }
@@ -714,12 +749,14 @@
 
     for (const [qKey, pItem] of Object.entries(st.practiceWrongErrors || {})) {
       if (!pItem || resolved[qKey] || collected.has(qKey)) continue;
-      const q = findExamQuestion(subjData, pItem.examId, pItem);
-      if (!q) continue;
+      const meta = resolveSourceQuestionMeta(pItem.examId, pItem, pItem.examTitle || 'Treino Livre');
+      if (!meta) continue;
       collected.set(qKey, {
-        ...q,
+        ...meta.q,
         _errorKey: qKey,
-        _sourceExamTitle: pItem.examTitle || 'Treino Livre',
+        _sourceNumber: meta.sourceNum,
+        _sourceExamId: meta.sourceExamId,
+        _sourceExamTitle: meta.sourceExamTitle,
       });
     }
 
@@ -970,6 +1007,9 @@
     if (totalPendingVfErrors > 0) {
       mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-vf-errors">🎯 Erros V/F (${totalPendingVfErrors})</button>`);
     }
+    if (totalCardsAll > 0) {
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-vf-challenge" title="Treino rápido misto com até 15 cards V/F equilibrados entre as 3 frentes (prioriza pendências e erros)">🃏 Desafio Misto V/F (${Math.min(15, totalCardsAll)})</button>`);
+    }
     if (totalPendingExamErrors > 0) {
       const errLabel = mixedErrorDraft.hasDraft
         ? `📝 Continuar Erros de Prova ${formatDraftButtonProgress(mixedErrorDraft)}`
@@ -1010,6 +1050,7 @@
       ${mixedActionsHtml}
     `;
     document.getElementById('btn-mixed-vf-errors')?.addEventListener('click', () => openMixedVfErrorDrill());
+    document.getElementById('btn-mixed-vf-challenge')?.addEventListener('click', () => openMixedVfChallenge());
     document.getElementById('btn-mixed-exam-errors')?.addEventListener('click', () => openMixedExamErrorDrill());
     document.getElementById('btn-mixed-general-practice')?.addEventListener('click', () => openMixedCompletedPractice());
     document.getElementById('btn-mixed-starred-vf')?.addEventListener('click', () => openStarredVfPractice());
@@ -1109,8 +1150,7 @@
           const bPending = !(st.resolvedVfErrors && st.resolvedVfErrors[b.id]);
           if (aPending !== bPending) return Number(bPending) - Number(aPending);
           return (st.cardErrorsTotal[b.id] || 0) - (st.cardErrorsTotal[a.id] || 0);
-        })
-        .slice(0, 5);
+        });
       const attentionHtml = topAttentionCards.length > 0
         ? `
           <details class="exam-history-details">
@@ -1452,7 +1492,7 @@
         subj,
         examObj: { title: q._sourceExamTitle || 'Pendência de Prova' },
         q,
-        idx: 0,
+        idx: Math.max(0, (Number(q._sourceNumber) || 1) - 1),
         userAns: null,
         hasUserAnswers: false,
       });
@@ -1643,12 +1683,13 @@
     };
   }
 
-  function openCustomVfPractice(cardsList, title = 'Treino Personalizado — Glossário', modeText = null) {
+  function openCustomVfPractice(cardsList, title = 'Treino Personalizado — Glossário', modeText = null, options = {}) {
     if (!Array.isArray(cardsList) || cardsList.length === 0) {
       showToast('Selecione pelo menos 1 cartão V/F no glossário para treinar!');
       return;
     }
 
+    const { customKind = null, customHeading = null } = options;
     activeSubjectKey = 'mixed';
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
@@ -1659,6 +1700,8 @@
       cards: cardsList,
       queue: cardsList.map((c) => c.id),
       boxes: Object.fromEntries(cardsList.map((c) => [c.id, 0])),
+      customKind,
+      customHeading,
     };
 
     document.getElementById('vf-subject-title').textContent = title;
@@ -1672,6 +1715,75 @@
     renderCurrentFlashcard();
   }
 
+  function openMixedVfChallenge() {
+    const subjects = getSubjectsMap();
+    const subjectBuckets = [];
+    let totalPool = 0;
+
+    for (const key of ['quimica', 'biologia', 'fisica']) {
+      const subj = subjects[key];
+      const st = appState.subjects[key];
+      if (!subj || !st || !Array.isArray(subj.cards) || subj.cards.length === 0) continue;
+
+      const items = subj.cards.map((c) => {
+        const totalErr = st.cardErrorsTotal?.[c.id] || 0;
+        const isPendingErr = totalErr > 0 && !(st.resolvedVfErrors && st.resolvedVfErrors[c.id]);
+        const boxVal = st.cardBoxes?.[c.id] || 0;
+        const isStarred = isStarredItem('cards', c.id);
+        const priority = (isPendingErr ? 100 : 0) + (boxVal < 2 ? (2 - boxVal) * 20 : 0) + (isStarred ? 12 : 0) + Math.min(totalErr, 8) * 4;
+        return {
+          ...c,
+          _subjKey: key,
+          _subjTitle: subj.title,
+          _priority: priority,
+        };
+      });
+
+      shuffleArrayInPlace(items);
+      items.sort((a, b) => b._priority - a._priority);
+      totalPool += items.length;
+      subjectBuckets.push(items);
+    }
+
+    if (totalPool === 0) {
+      showToast('Nenhum cartão V/F disponível.');
+      return;
+    }
+
+    const targetCount = Math.min(15, totalPool);
+    const selected = [];
+    const usedIds = new Set();
+    let roundAdded = true;
+    while (selected.length < targetCount && roundAdded) {
+      roundAdded = false;
+      for (const bucket of subjectBuckets) {
+        if (selected.length >= targetCount) break;
+        while (bucket.length > 0) {
+          const candidate = bucket.shift();
+          if (!usedIds.has(candidate.id)) {
+            usedIds.add(candidate.id);
+            const clean = { ...candidate };
+            delete clean._priority;
+            selected.push(clean);
+            roundAdded = true;
+            break;
+          }
+        }
+      }
+    }
+
+    shuffleArrayInPlace(selected);
+    openCustomVfPractice(
+      selected,
+      '🃏 Desafio Misto V/F',
+      `🌐 ${selected.length} cartões equilibrados das 3 frentes (priorizando pendências e erros) • Progresso diário preservado`,
+      {
+        customKind: 'mixed-vf-challenge',
+        customHeading: '🃏 Desafio Misto V/F concluído!',
+      }
+    );
+  }
+
   function openStarredVfPractice() {
     const starredCards = collectStarredCards();
     if (starredCards.length === 0) {
@@ -1681,7 +1793,11 @@
     openCustomVfPractice(
       starredCards,
       '⭐ Favoritas V/F',
-      `⭐ Treinando ${starredCards.length} cartão(ões) favoritado(s) • Progresso diário preservado`
+      `⭐ Treinando ${starredCards.length} cartão(ões) favoritado(s) • Progresso diário preservado`,
+      {
+        customKind: 'starred-vf',
+        customHeading: '⭐ Favoritas V/F concluídas!',
+      }
     );
   }
 
@@ -1913,13 +2029,19 @@
 
       const doneLi = document.createElement('li');
       if (isCustomMode) {
+        const isMixedChallenge = vfSession.customKind === 'mixed-vf-challenge';
+        const customHeading = vfSession.customHeading || '🔍 Treino pelo Glossário concluído!';
+        const newChallengeBtnHtml = isMixedChallenge
+          ? '<button type="button" class="primary" id="btn-new-mixed-vf-challenge">🃏 Sortear novo Desafio Misto V/F</button>'
+          : '';
         doneLi.innerHTML = `
           <article style="text-align:center; padding: 2rem 1.25rem; border-top: 5px solid var(--vf-true-color);">
-            <h2>🔍 Treino pelo Glossário concluído!</h2>
+            <h2>${escapeHtml(customHeading)}</h2>
             <p>Você dominou todos os <strong>${cards.length} cartões selecionados</strong>.</p>
             ${sessionSummaryHtml}
             <p class="muted-text" style="margin-bottom: 1.25rem;">Seu progresso diário no painel foi preservado intacto.</p>
             <div class="grid">
+              ${newChallengeBtnHtml}
               ${sessionWrongBtnHtml}
               <button type="button" class="outline secondary" id="btn-done-back-dash">← Voltar ao Painel</button>
             </div>
@@ -1981,6 +2103,9 @@
           '🎯 Reforço da Sessão V/F',
           `🎯 Praticando os ${sessionWrongCards.length} cartão(ões) com erro na sessão anterior • Progresso diário preservado`
         );
+      });
+      document.getElementById('btn-new-mixed-vf-challenge')?.addEventListener('click', () => {
+        openMixedVfChallenge();
       });
       document.getElementById('btn-done-back-dash')?.addEventListener('click', () => {
         renderDashboard();
@@ -3428,9 +3553,13 @@
   function updateToggleAllExplanationsBtn() {
     const reviewContainer = document.getElementById('result-review-container');
     const toggleBtn = document.getElementById('btn-toggle-all-explanations');
+    const copyVisibleBtn = document.getElementById('btn-copy-visible-result');
     const printBtn = document.getElementById('btn-print-exam-result');
     if (!reviewContainer) return;
     const visibleCards = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden])'));
+    if (copyVisibleBtn) {
+      copyVisibleBtn.disabled = visibleCards.length === 0;
+    }
     if (printBtn) {
       printBtn.disabled = visibleCards.length === 0;
     }
@@ -3455,6 +3584,7 @@
 
   function applyResultReviewFilter(filterMode) {
     const reviewContainer = document.getElementById('result-review-container');
+    const resultNav = document.getElementById('result-question-nav');
     const btnAll = document.getElementById('btn-filter-all');
     const btnWrong = document.getElementById('btn-filter-wrong');
     const btnStarred = document.getElementById('btn-filter-starred');
@@ -3485,7 +3615,12 @@
       } else if (mode === 'starred') {
         matchesMode = card.dataset.starred === 'true';
       }
-      card.hidden = !(matchesSubject && matchesMode);
+      const isHidden = !(matchesSubject && matchesMode);
+      card.hidden = isHidden;
+      const pill = resultNav?.querySelector(`.exam-nav-pill[data-q-index="${card.dataset.qIndex}"]`);
+      if (pill) {
+        pill.classList.toggle('is-filtered-out', isHidden);
+      }
     }
     updateToggleAllExplanationsBtn();
   }
@@ -3508,6 +3643,66 @@
     updateToggleAllExplanationsBtn();
   });
 
+  function buildVisibleResultReviewText() {
+    if (!activeResultReviewContext) return '';
+    const { subj, examObj, userAnswers, hasUserAnswers, wrongById, wrongByNum, score } = activeResultReviewContext;
+    const letters = ['A', 'B', 'C', 'D'];
+    const totalQ = examObj.questions.length;
+    const reviewContainer = document.getElementById('result-review-container');
+    const visibleIndices = Array.from(reviewContainer?.querySelectorAll('.review-q-card:not([hidden])') || [])
+      .map((el) => Number(el.dataset.qIndex))
+      .filter((n) => !Number.isNaN(n));
+    if (visibleIndices.length === 0) return '';
+
+    const subjects = getSubjectsMap();
+    const filterLabel = activeResultFilterMode === 'wrong'
+      ? 'Apenas Erros'
+      : activeResultFilterMode === 'starred'
+      ? '⭐ Favoritas'
+      : 'Todas';
+    const subjFilterLabel = activeResultSubjectFilter !== 'all'
+      ? ` • ${subjects[activeResultSubjectFilter]?.title || activeResultSubjectFilter}`
+      : '';
+
+    const lines = [
+      `📝 *GABARITO COMENTADO — ${subj.title.toUpperCase()} (${examObj.title})*`,
+      `Nota: ${score}/${totalQ} • Filtro: ${filterLabel}${subjFilterLabel} (${visibleIndices.length} questão(ões))`,
+      '',
+    ];
+
+    for (const idx of visibleIndices) {
+      const q = examObj.questions[idx];
+      if (!q) continue;
+      const userAns = hasUserAnswers ? userAnswers[idx] : null;
+      const isRight = hasUserAnswers
+        ? userAns === q.correct
+        : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
+      lines.push(`*Q${idx + 1}${q._sourceExamTitle ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
+      if (hasUserAnswers && q.options?.[userAns] !== undefined) {
+        if (isRight) {
+          lines.push(`✅ Marquei e acertei: ${letters[userAns]}) ${q.options[userAns]}`);
+        } else {
+          lines.push(`❌ Marquei: ${letters[userAns]}) ${q.options[userAns]}`);
+          lines.push(`✅ Gabarito: ${letters[q.correct]}) ${q.options?.[q.correct] || ''}`);
+        }
+      } else {
+        lines.push(`✅ Gabarito: ${letters[q.correct]}) ${q.options?.[q.correct] || ''}`);
+      }
+      if (q.explanation) {
+        lines.push(`💡 ${q.explanation}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n').trim();
+  }
+
+  document.getElementById('btn-copy-visible-result')?.addEventListener('click', async () => {
+    const text = buildVisibleResultReviewText();
+    if (!text) return;
+    const copied = await copyTextToClipboard(text);
+    showToast(copied ? '📋 Questões visíveis copiadas para revisar!' : '⚠️ Não foi possível copiar automaticamente.');
+  });
+
   document.getElementById('btn-print-exam-result')?.addEventListener('click', () => {
     const printArea = document.getElementById('print-study-guide-area');
     if (!printArea || !activeResultReviewContext) return;
@@ -3518,8 +3713,10 @@
   function buildSingleQuestionWhatsAppText({ subj, examObj, q, idx, userAns, hasUserAnswers }) {
     const letters = ['A', 'B', 'C', 'D'];
     const lines = [];
-    lines.push(`❓ *DÚVIDA DE PROVA — ${subj.title.toUpperCase()} (${examObj.title})*`);
-    lines.push(`*Q${idx + 1}${q._sourceExamTitle ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
+    const headerTitle = examObj?.title || q._sourceExamTitle || 'Revisão';
+    const showSourceInline = q._sourceExamTitle && q._sourceExamTitle !== headerTitle;
+    lines.push(`❓ *DÚVIDA DE PROVA — ${subj.title.toUpperCase()} (${headerTitle})*`);
+    lines.push(`*Q${idx + 1}${showSourceInline ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
     if (hasUserAnswers && q.options?.[userAns] !== undefined) {
       if (userAns === q.correct) {
         lines.push(`✅ Marquei e acertei: ${letters[userAns]}) ${q.options[userAns]} (fiquei com dúvida)`);
@@ -3918,7 +4115,6 @@
       btnAll.textContent = `Todas (${totalQ})`;
       btnWrong.textContent = `Apenas Erros (${wrongCount})`;
       btnWrong.disabled = wrongCount === 0;
-      applyResultReviewFilter('all');
     }
 
     const resultNav = document.getElementById('result-question-nav');
@@ -4053,6 +4249,7 @@
       reviewContainer.appendChild(card);
     });
 
+    applyResultReviewFilter('all');
     updateResultStarredFilterCount();
     updateToggleAllExplanationsBtn();
     showView('view-exam-result');
@@ -5035,6 +5232,7 @@
     const pendingWrap = document.getElementById('glossary-pending-wrap');
     const pendingLabel = document.getElementById('glossary-only-pending-label');
     const copyBtn = document.getElementById('btn-copy-glossary');
+    const printBtn = document.getElementById('btn-print-glossary');
     const practiceVfBtn = document.getElementById('btn-glossary-practice-vf');
     const practiceExamsBtn = document.getElementById('btn-glossary-practice-exams');
     if (!listEl || !countEl) return;
@@ -5051,9 +5249,10 @@
     const onlyPending = Boolean(document.getElementById('glossary-only-pending')?.checked);
     const onlyStarred = Boolean(document.getElementById('glossary-only-starred')?.checked);
     const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+    const shufflePractice = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     const clearFiltersBtn = document.getElementById('btn-glossary-clear-filters');
     if (clearFiltersBtn) {
-      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || glossarySubjectFilter !== 'all');
+      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || shufflePractice || glossarySubjectFilter !== 'all');
     }
     const subjects = getSubjectsMap();
     const keys = glossarySubjectFilter === 'all' ? ['quimica', 'biologia', 'fisica'] : [glossarySubjectFilter];
@@ -5137,6 +5336,7 @@
       }));
       countEl.textContent = `Exibindo ${matches.length} de ${totalAttempted} questões de provas já feitas`;
       if (copyBtn) copyBtn.disabled = matches.length === 0;
+      if (printBtn) printBtn.disabled = matches.length === 0;
       if (practiceExamsBtn) {
         practiceExamsBtn.hidden = matches.length === 0;
         practiceExamsBtn.textContent = `🧠 Treinar estas questões (${matches.length})`;
@@ -5228,6 +5428,7 @@
     lastGlossaryMatchedCards = matches.map(({ key, subjTitle, card }) => ({ ...card, _subjKey: key, _subjTitle: subjTitle }));
     countEl.textContent = `Exibindo ${matches.length} de ${totalScope} cartões V/F`;
     if (copyBtn) copyBtn.disabled = matches.length === 0;
+    if (printBtn) printBtn.disabled = matches.length === 0;
     if (practiceVfBtn) {
       practiceVfBtn.hidden = matches.length === 0;
       practiceVfBtn.textContent = `🎯 Treinar estes cards (${matches.length})`;
@@ -5305,6 +5506,10 @@
     renderGlossaryResults();
   });
 
+  document.getElementById('glossary-shuffle-practice')?.addEventListener('change', () => {
+    renderGlossaryResults();
+  });
+
   document.getElementById('glossary-results-list')?.addEventListener('click', async (e) => {
     const copyBtn = e.target.closest('.btn-copy-glossary-item');
     if (copyBtn) {
@@ -5357,7 +5562,7 @@
   document.getElementById('btn-glossary-clear-filters')?.addEventListener('click', () => {
     const searchEl = document.getElementById('glossary-search-input');
     if (searchEl) searchEl.value = '';
-    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers']) {
+    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers', 'glossary-shuffle-practice']) {
       const cb = document.getElementById(id);
       if (cb) cb.checked = false;
     }
@@ -5391,22 +5596,121 @@
     renderGlossaryResults();
   });
 
+  function buildGlossaryPrintHtml() {
+    const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+    const letters = ['A', 'B', 'C', 'D'];
+    const subjects = getSubjectsMap();
+    const subjLabel = glossarySubjectFilter === 'all'
+      ? 'Todas as frentes'
+      : (subjects[glossarySubjectFilter]?.title || glossarySubjectFilter);
+
+    if (glossarySource === 'exams') {
+      const items = lastGlossaryMatchedExams;
+      const itemsHtml = items
+        .map((q, idx) => {
+          const optsHtml = Array.isArray(q.options)
+            ? `<ul class="print-guide-opts">
+                ${q.options
+                  .map((optText, optIdx) => {
+                    const isCorrectOpt = !hideAnswers && optIdx === q.correct;
+                    return `<li class="${isCorrectOpt ? 'is-correct' : ''}">${hideAnswers ? '☐ ' : ''}${letters[optIdx]}) ${escapeHtml(optText)}${isCorrectOpt ? ' ✅' : ''}</li>`;
+                  })
+                  .join('')}
+              </ul>`
+            : '';
+          const expHtml = hideAnswers
+            ? ''
+            : `<p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>`;
+          return `
+            <div class="print-guide-item">
+              <p><strong>${idx + 1}. (${escapeHtml(q._sourceExamTitle || q._subjTitle || 'Prova')})</strong> ${escapeHtml(q.text)}</p>
+              ${optsHtml}
+              ${expHtml}
+            </div>
+          `;
+        })
+        .join('');
+      return `
+        <header class="print-guide-header">
+          <h1>📝 Glossário de Provas — Pantoja (8º Ano)</h1>
+          <p>${escapeHtml(subjLabel)} • ${items.length} questão(ões) • ${hideAnswers ? 'Modo Exercício (sem gabarito)' : 'Com gabarito e comentários'}</p>
+        </header>
+        <section class="print-guide-section">
+          ${itemsHtml || '<p>Nenhuma questão encontrada para imprimir.</p>'}
+        </section>
+      `;
+    }
+
+    const items = lastGlossaryMatchedCards;
+    const itemsHtml = items
+      .map((c, idx) => {
+        const answerTag = hideAnswers
+          ? '(   ) V   (   ) F'
+          : `(${c.answer ? 'V ✅' : 'F ❌'})`;
+        const expHtml = hideAnswers
+          ? ''
+          : `<p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>`;
+        return `
+          <div class="print-guide-item">
+            <p><strong>${idx + 1}. [${escapeHtml(c._subjTitle)} • ${escapeHtml(c.topic)}] ${answerTag}</strong> ${escapeHtml(c.statement)}</p>
+            ${expHtml}
+          </div>
+        `;
+      })
+      .join('');
+    return `
+      <header class="print-guide-header">
+        <h1>🃏 Glossário V/F — Pantoja (8º Ano)</h1>
+        <p>${escapeHtml(subjLabel)} • ${items.length} cartão(ões) • ${hideAnswers ? 'Modo Auto-teste (sem gabarito)' : 'Com respostas e macetes'}</p>
+      </header>
+      <section class="print-guide-section">
+        ${itemsHtml || '<p>Nenhum cartão encontrado para imprimir.</p>'}
+      </section>
+    `;
+  }
+
   document.getElementById('btn-glossary-practice-vf')?.addEventListener('click', () => {
     if (glossarySource !== 'cards' || lastGlossaryMatchedCards.length === 0) return;
+    const shouldShuffle = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     const cardsToPractice = [...lastGlossaryMatchedCards];
+    if (shouldShuffle) shuffleArrayInPlace(cardsToPractice);
     if (dialogGlossary?.open) {
       dialogGlossary.close();
     }
-    openCustomVfPractice(cardsToPractice);
+    openCustomVfPractice(
+      cardsToPractice,
+      'Treino Personalizado — Glossário',
+      `🔍 Foco em ${cardsToPractice.length} card(s) selecionado(s) no glossário${shouldShuffle ? ' (embaralhados)' : ''} • Progresso diário preservado`
+    );
   });
 
   document.getElementById('btn-glossary-practice-exams')?.addEventListener('click', () => {
     if (glossarySource !== 'exams' || lastGlossaryMatchedExams.length === 0) return;
+    const shouldShuffle = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     const questionsToPractice = [...lastGlossaryMatchedExams];
+    if (shouldShuffle) shuffleArrayInPlace(questionsToPractice);
     if (dialogGlossary?.open) {
       dialogGlossary.close();
     }
-    openCustomExamPractice(questionsToPractice);
+    openCustomExamPractice(questionsToPractice, {
+      attemptLabel: `🔍 ${questionsToPractice.length} questão(ões) filtrada(s) no glossário${shouldShuffle ? ' (embaralhadas)' : ''} • Sem gastar tentativas`,
+    });
+  });
+
+  document.getElementById('btn-print-glossary')?.addEventListener('click', () => {
+    const printArea = document.getElementById('print-study-guide-area');
+    const hasItems = glossarySource === 'exams'
+      ? lastGlossaryMatchedExams.length > 0
+      : lastGlossaryMatchedCards.length > 0;
+    if (!printArea || !hasItems) return;
+    printArea.innerHTML = buildGlossaryPrintHtml();
+    if (examPausedByDialog) {
+      examPausedForPrint = true;
+    }
+    if (dialogGlossary?.open) {
+      dialogGlossary.close();
+    }
+    window.print();
   });
 
   document.getElementById('btn-copy-glossary')?.addEventListener('click', async () => {

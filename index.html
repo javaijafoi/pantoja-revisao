@@ -259,6 +259,7 @@
             <button type="button" class="btn-sm outline secondary" id="btn-filter-starred" data-filter="starred">⭐ Favoritas (0)</button>
           </div>
           <button type="button" class="btn-sm outline secondary" id="btn-toggle-all-explanations">📖 Abrir comentários</button>
+          <button type="button" class="btn-sm outline secondary" id="btn-copy-visible-result" title="Copiar as questões visíveis pelo filtro atual">📋 Copiar visíveis</button>
           <button type="button" class="btn-sm outline secondary" id="btn-print-exam-result" title="Imprimir ou salvar em PDF o gabarito comentado visível">🖨️ Imprimir Gabarito</button>
         </div>
       </div>
@@ -387,6 +388,10 @@
             <input type="checkbox" id="glossary-hide-answers">
             <span>🙈 Auto-teste</span>
           </label>
+          <label class="glossary-error-toggle" title="Embaralhar a ordem ao iniciar o treino pelo glossário">
+            <input type="checkbox" id="glossary-shuffle-practice">
+            <span>🔀 Embaralhar</span>
+          </label>
         </div>
       </div>
 
@@ -396,6 +401,7 @@
           <button type="button" class="outline secondary btn-xs" id="btn-glossary-clear-filters" hidden>🧹 Limpar filtros</button>
           <button type="button" class="outline primary btn-xs" id="btn-glossary-practice-vf" hidden>🎯 Treinar estes cards (0)</button>
           <button type="button" class="outline primary btn-xs" id="btn-glossary-practice-exams" hidden>🧠 Treinar estas questões (0)</button>
+          <button type="button" class="outline secondary btn-xs" id="btn-print-glossary" title="Imprimir ou salvar em PDF os itens filtrados (respeita o modo Auto-teste)">🖨️ Imprimir lista</button>
           <button type="button" class="outline secondary btn-xs" id="btn-copy-glossary">📋 Copiar lista</button>
         </div>
       </div>
