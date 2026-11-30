@@ -528,10 +528,25 @@ body {
 .vf-map-legend {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem 0.65rem;
   font-size: 0.72rem;
   color: var(--pico-muted-color);
   margin: 0.45rem 0 0.35rem;
+}
+
+.vf-map-filter-btn {
+  margin-left: auto;
+  margin-bottom: 0;
+  font-size: 0.7rem;
+  padding: 0.14rem 0.45rem;
+}
+
+.vf-map-filter-btn.is-active {
+  border-color: var(--vf-false-color);
+  background: var(--vf-false-bg);
+  color: var(--vf-false-color);
+  font-weight: 700;
 }
 
 .vf-map-grid {
@@ -588,6 +603,14 @@ body {
 .vf-map-pill .vf-map-star {
   font-size: 0.62rem;
   line-height: 1;
+}
+
+.vf-map-pill.is-dimmed {
+  opacity: 0.28;
+}
+
+.vf-map-pill.is-dimmed:hover {
+  opacity: 0.85;
 }
 
 .exam-timer-btn {

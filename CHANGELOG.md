@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 26)] — Sincronização do Gabarito/Glossário, treino dos erros do Auto-teste e recorte rápido no Gabarito e Mapa V/F
+
+### Melhorias implementadas
+1. **Sincronização dos comentários no Gabarito e foco sem salto de rolagem no Glossário (`app.js`)**
+   - Adicionado listener `toggle` em fase de captura em `#result-review-container` para manter o botão **📖 Abrir comentários** / **🙈 Recolher comentários** (`#btn-toggle-all-explanations`) sincronizado quando a aluna abre ou recolhe comentários individuais.
+   - Corrigida a ordem de foco em `openGlossaryWithFilter()` usando `searchInput?.focus({ preventScroll: true })` antes do `scrollIntoView()`, evitando que o navegador role o modal de volta ao topo e oculte o cartão destacado com `📍 Selecionado`.
+
+2. **Treino imediato dos erros do Auto-teste no Glossário (`index.html`, `app.js`)**
+   - Adicionado o botão contextual **🎯 Treinar N erro(s) do Auto-teste** (`#btn-glossary-practice-quiz-errors`) em `#dialog-glossary` e atualizado `updateGlossaryQuizScoreLabel()` para contabilizar acertos e erros em tempo real no modo **🙈 Auto-teste** (tanto em **🃏 Cartões V/F** quanto em **📝 Provas já feitas**), limpando o estado ao re-renderizar ou ocultar respostas.
+   - Ao clicar no botão, a aluna inicia diretamente uma sessão focada (`openCustomVfPractice` ou `openCustomExamPractice`, respeitando **🔀 Embaralhar**) apenas com os itens errados naquele Auto-teste, sem gastar tentativas nem alterar o progresso diário.
+
+3. **Treino de questões visíveis no Gabarito Comentado e filtro de pendentes no Mapa V/F (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o botão **🎯 Treinar visíveis (N)** (`#btn-practice-visible-result`) em `.result-review-controls` e extraído o helper `enrichQuestionForPractice()` (reutilizado por `renderExamResultView()`), permitindo praticar em modo treino livre exatamente as questões exibidas pelos filtros ativos do Gabarito (por exemplo: *⭐ Favoritas*, *🚩 Marcadas* ou recorte por frente no simulado misto).
+   - Adicionado o botão **⚠️ Só pendentes (N)** (`toggle-vf-map-filter` / `.vf-map-filter-btn`) no cabeçalho de **🃏 Mapa dos 30 Cards V/F** no Painel, atenuando visualmente (`.vf-map-pill.is-dimmed`) os cards já dominados sem erro em tempo real e sem recolher o acordeão.
+
+---
+
 ## [2026-11-30 (Atualização 25)] — Auto-teste V/F com placar e cópia sem spoiler no Glossário, limpeza de rascunhos de erros e ações rápidas no Histórico
 
 ### Melhorias implementadas

@@ -827,6 +827,9 @@
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
+    for (const k of Object.keys(vfMapOnlyPendingBySubj)) {
+      vfMapOnlyPendingBySubj[k] = false;
+    }
   }
 
   // ==========================================================================
@@ -1240,6 +1243,8 @@
     document.getElementById('btn-mixed-starred-exams')?.addEventListener('click', () => openStarredExamPractice());
   }
 
+  const vfMapOnlyPendingBySubj = { quimica: false, biologia: false, fisica: false };
+
   function renderDashboard() {
     const subjects = getSubjectsMap();
     const container = document.getElementById('subject-cards-container');
@@ -1379,23 +1384,38 @@
       let vfBox0Count = 0;
       let vfBox1Count = 0;
       let vfBox2Count = 0;
-      const vfMapPillsHtml = subj.cards
-        .map((c, idx) => {
-          const box = st.cardBoxes[c.id] || 0;
-          if (box >= 2) vfBox2Count++;
-          else if (box === 1) vfBox1Count++;
-          else vfBox0Count++;
-          const hasPendingErr = (st.cardErrorsTotal?.[c.id] || 0) > 0 && !(st.resolvedVfErrors && st.resolvedVfErrors[c.id]);
+      let vfPendingOrErrCount = 0;
+      const cardStatesForMap = subj.cards.map((c) => {
+        const box = st.cardBoxes[c.id] || 0;
+        if (box >= 2) vfBox2Count++;
+        else if (box === 1) vfBox1Count++;
+        else vfBox0Count++;
+        const hasPendingErr = (st.cardErrorsTotal?.[c.id] || 0) > 0 && !(st.resolvedVfErrors && st.resolvedVfErrors[c.id]);
+        const isPendingOrErr = box < 2 || hasPendingErr;
+        if (isPendingOrErr) vfPendingOrErrCount++;
+        return { card: c, box, hasPendingErr, isPendingOrErr };
+      });
+      const canFilterVfMap = vfPendingOrErrCount > 0 && vfPendingOrErrCount < totalCards;
+      if (!canFilterVfMap) {
+        vfMapOnlyPendingBySubj[key] = false;
+      }
+      const onlyPendingMapActive = Boolean(vfMapOnlyPendingBySubj[key]);
+      const vfMapPillsHtml = cardStatesForMap
+        .map(({ card: c, box, hasPendingErr, isPendingOrErr }, idx) => {
           const isCardStarred = isStarredItem('cards', c.id);
           const boxCls = box >= 2 ? 'is-box-2' : box === 1 ? 'is-box-1' : 'is-box-0';
           const errCls = hasPendingErr ? ' has-error' : '';
+          const dimCls = onlyPendingMapActive && !isPendingOrErr ? ' is-dimmed' : '';
           const boxLabel = box >= 2 ? 'Dominado (Caixa 2)' : `Caixa ${box} (${box}/2 acertos)`;
           const errLabel = hasPendingErr ? ` • ${st.cardErrorsTotal[c.id]}x erro(s)` : '';
           const starLabel = isCardStarred ? ' • ⭐ Favorita' : '';
           const starBadge = isCardStarred ? '<span class="vf-map-star" aria-hidden="true">★</span>' : '';
-          return `<button type="button" class="vf-map-pill ${boxCls}${errCls}" data-action="inspect-vf-card" data-subject="${key}" data-card-id="${escapeHtml(c.id)}" title="#${idx + 1} ${escapeHtml(c.topic)} — ${boxLabel}${errLabel}${starLabel} (clique para abrir no Glossário)"><span>${idx + 1}</span>${starBadge}</button>`;
+          return `<button type="button" class="vf-map-pill ${boxCls}${errCls}${dimCls}" data-action="inspect-vf-card" data-subject="${key}" data-card-id="${escapeHtml(c.id)}" data-pending-or-err="${isPendingOrErr ? 'true' : 'false'}" title="#${idx + 1} ${escapeHtml(c.topic)} — ${boxLabel}${errLabel}${starLabel} (clique para abrir no Glossário)"><span>${idx + 1}</span>${starBadge}</button>`;
         })
         .join('');
+      const vfMapFilterBtnHtml = canFilterVfMap
+        ? `<button type="button" class="outline secondary btn-xs vf-map-filter-btn${onlyPendingMapActive ? ' is-active' : ''}" data-action="toggle-vf-map-filter" data-subject="${key}" aria-pressed="${onlyPendingMapActive ? 'true' : 'false'}" title="Destacar apenas cartões que ainda faltam dominar ou têm erro pendente">⚠️ Só pendentes (${vfPendingOrErrCount})</button>`
+        : '';
       const vfMapHtml = `
         <details class="exam-history-details">
           <summary>🃏 Mapa dos ${totalCards} Cards V/F (C0: ${vfBox0Count} • C1: ${vfBox1Count} • ✅ ${vfBox2Count})</summary>
@@ -1404,6 +1424,7 @@
             <span>🟨 Caixa 1 (${vfBox1Count})</span>
             <span>🟩 Dominados (${vfBox2Count})</span>
             <span>🔻 Borda inferior = erro pendente</span>
+            ${vfMapFilterBtnHtml}
           </div>
           <div class="vf-map-grid">
             ${vfMapPillsHtml}
@@ -1721,6 +1742,17 @@
       openExamErrorDrill(subjKey);
     } else if (action === 'start-subject-practice') {
       openSubjectCompletedPractice(subjKey);
+    } else if (action === 'toggle-vf-map-filter') {
+      const nextActive = !vfMapOnlyPendingBySubj[subjKey];
+      vfMapOnlyPendingBySubj[subjKey] = nextActive;
+      btn.classList.toggle('is-active', nextActive);
+      btn.setAttribute('aria-pressed', nextActive ? 'true' : 'false');
+      const mapDetails = btn.closest('.exam-history-details');
+      if (mapDetails) {
+        for (const pill of mapDetails.querySelectorAll('.vf-map-pill')) {
+          pill.classList.toggle('is-dimmed', nextActive && pill.dataset.pendingOrErr !== 'true');
+        }
+      }
     } else if (action === 'inspect-vf-card') {
       const subj = getSubjectsMap()[subjKey];
       const card = subj?.cards?.find((c) => c.id === btn.dataset.cardId);
@@ -4077,11 +4109,16 @@
     const reviewContainer = document.getElementById('result-review-container');
     const toggleBtn = document.getElementById('btn-toggle-all-explanations');
     const copyVisibleBtn = document.getElementById('btn-copy-visible-result');
+    const practiceVisibleBtn = document.getElementById('btn-practice-visible-result');
     const printBtn = document.getElementById('btn-print-exam-result');
     if (!reviewContainer) return;
     const visibleCards = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden])'));
     if (copyVisibleBtn) {
       copyVisibleBtn.disabled = visibleCards.length === 0;
+    }
+    if (practiceVisibleBtn) {
+      practiceVisibleBtn.disabled = visibleCards.length === 0;
+      practiceVisibleBtn.textContent = `🎯 Treinar visíveis (${visibleCards.length})`;
     }
     if (printBtn) {
       printBtn.disabled = visibleCards.length === 0;
@@ -4247,6 +4284,11 @@
     if (copyVisibleBtn) {
       copyVisibleBtn.disabled = visibleCount === 0;
     }
+    const practiceVisibleBtn = document.getElementById('btn-practice-visible-result');
+    if (practiceVisibleBtn) {
+      practiceVisibleBtn.disabled = visibleCount === 0;
+      practiceVisibleBtn.textContent = `🎯 Treinar visíveis (${visibleCount})`;
+    }
     const printResultBtn = document.getElementById('btn-print-exam-result');
     if (printResultBtn) {
       printResultBtn.disabled = visibleCount === 0;
@@ -4366,11 +4408,63 @@
     return lines.join('\n').trim();
   }
 
+  function enrichQuestionForPractice(q, idx, subjKey, subj, examObj) {
+    const baseExamId = examObj?._sourceExamId || examObj?.id;
+    const targetSubjKey = q._subjKey || subjKey;
+    const rawKey = q._rawErrorKey || getExamQuestionKey(q, baseExamId, idx + 1);
+    return {
+      ...q,
+      _subjKey: targetSubjKey,
+      _subjTitle: q._subjTitle || subj?.title,
+      _rawErrorKey: rawKey,
+      _practiceKey: q._practiceKey || `${targetSubjKey}:${rawKey}`,
+      _sourceNumber: q._sourceNumber || (idx + 1),
+      _sourceExamTitle: q._sourceExamTitle || (subjKey === 'mixed' ? undefined : examObj?.title),
+    };
+  }
+
   document.getElementById('btn-copy-visible-result')?.addEventListener('click', async () => {
     const text = buildVisibleResultReviewText();
     if (!text) return;
     const copied = await copyTextToClipboard(text);
     showToast(copied ? '📋 Questões visíveis copiadas para revisar!' : '⚠️ Não foi possível copiar automaticamente.');
+  });
+
+  document.getElementById('btn-practice-visible-result')?.addEventListener('click', () => {
+    if (!activeResultReviewContext) return;
+    const { subjKey, subj, examObj } = activeResultReviewContext;
+    const reviewContainer = document.getElementById('result-review-container');
+    const visibleIndices = Array.from(reviewContainer?.querySelectorAll('.review-q-card:not([hidden])') || [])
+      .map((el) => Number(el.dataset.qIndex))
+      .filter((n) => !Number.isNaN(n));
+    if (visibleIndices.length === 0) return;
+
+    const questionsToPractice = visibleIndices
+      .map((idx) => {
+        const q = examObj.questions[idx];
+        return q ? enrichQuestionForPractice(q, idx, subjKey, subj, examObj) : null;
+      })
+      .filter(Boolean);
+    if (questionsToPractice.length === 0) return;
+
+    const subjects = getSubjectsMap();
+    const filterLabel = activeResultFilterMode === 'wrong'
+      ? 'Apenas Erros'
+      : activeResultFilterMode === 'starred'
+      ? '⭐ Favoritas'
+      : activeResultFilterMode === 'flagged'
+      ? '🚩 Marcadas'
+      : 'Todas';
+    const subjLabel = activeResultSubjectFilter !== 'all'
+      ? ` • ${subjects[activeResultSubjectFilter]?.title || activeResultSubjectFilter}`
+      : '';
+    openCustomExamPractice(questionsToPractice, {
+      id: 'result-visible-practice',
+      subjTitle: '🎯 Treino do Gabarito',
+      title: `${examObj.title} (${questionsToPractice.length} Q)`,
+      attemptLabel: `🎯 Recorte: ${filterLabel}${subjLabel} (${questionsToPractice.length} questão(ões)) • Sem gastar tentativas`,
+      noticeHtml: `🎯 <strong>Treino do Gabarito (${escapeHtml(filterLabel)}${escapeHtml(subjLabel)}):</strong> Pratique exatamente as questões filtradas sem gastar tentativas do dia. Acertos também dão baixa nas pendências!`,
+    });
   });
 
   document.getElementById('btn-print-exam-result')?.addEventListener('click', () => {
@@ -4748,17 +4842,7 @@
         ? userAns === q.correct
         : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
       if (!isRight) {
-        const targetSubjKey = q._subjKey || subjKey;
-        const rawKey = q._rawErrorKey || getExamQuestionKey(q, baseExamId, idx + 1);
-        wrongQuestionsForPractice.push({
-          ...q,
-          _subjKey: targetSubjKey,
-          _subjTitle: q._subjTitle || subj.title,
-          _rawErrorKey: rawKey,
-          _practiceKey: q._practiceKey || `${targetSubjKey}:${rawKey}`,
-          _sourceNumber: q._sourceNumber || (idx + 1),
-          _sourceExamTitle: q._sourceExamTitle || (subjKey === 'mixed' ? undefined : examObj.title),
-        });
+        wrongQuestionsForPractice.push(enrichQuestionForPractice(q, idx, subjKey, subj, examObj));
       }
     });
 
@@ -5023,6 +5107,12 @@
     setCurrentResultPill(qIdx);
     targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
+
+  document.getElementById('result-review-container')?.addEventListener('toggle', (e) => {
+    if (e.target.tagName === 'DETAILS') {
+      updateToggleAllExplanationsBtn();
+    }
+  }, true);
 
   document.getElementById('result-review-container')?.addEventListener('click', async (e) => {
     const starBtn = e.target.closest('.btn-star-q');
@@ -6309,30 +6399,40 @@
     if (!dialogGlossary.open) {
       dialogGlossary.showModal();
     }
+    searchInput?.focus({ preventScroll: true });
     if (glossaryHighlightedCardId) {
       document.querySelector('#glossary-results-list .glossary-item.is-target-card')?.scrollIntoView({ block: 'nearest' });
     }
-    searchInput?.focus();
   }
 
   function updateGlossaryQuizScoreLabel() {
     const countEl = document.getElementById('glossary-count-label');
     const listEl = document.getElementById('glossary-results-list');
+    const quizErrBtn = document.getElementById('btn-glossary-practice-quiz-errors');
     if (!countEl || !listEl) return;
     const baseText = listEl.dataset.baseCountText || countEl.textContent || '';
     const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
     if (!hideAnswers) {
       countEl.textContent = baseText;
+      if (quizErrBtn) quizErrBtn.hidden = true;
       return;
     }
     const groups = Array.from(listEl.querySelectorAll('.glossary-quiz-options, .glossary-vf-options'));
     const answeredGroups = groups.filter((g) => g.dataset.quizResult === 'correct' || g.dataset.quizResult === 'wrong');
+    const wrongCount = answeredGroups.filter((g) => g.dataset.quizResult === 'wrong').length;
+    if (quizErrBtn) {
+      quizErrBtn.hidden = wrongCount === 0;
+      if (wrongCount > 0) {
+        quizErrBtn.textContent = `🎯 Treinar ${wrongCount} erro(s) do Auto-teste`;
+      }
+    }
     if (answeredGroups.length === 0) {
       countEl.textContent = baseText;
       return;
     }
-    const correctCount = answeredGroups.filter((g) => g.dataset.quizResult === 'correct').length;
-    countEl.textContent = `${baseText} • Auto-teste: ${correctCount}/${answeredGroups.length} acerto(s)`;
+    const correctCount = answeredGroups.length - wrongCount;
+    const statusSuffix = wrongCount > 0 ? ` (${wrongCount} erro(s))` : ' 🎉';
+    countEl.textContent = `${baseText} • Auto-teste: ${correctCount}/${answeredGroups.length} acerto(s)${statusSuffix}`;
   }
 
   function updateGlossaryRevealAllBtn() {
@@ -6490,17 +6590,19 @@
       if (totalAttempted === 0) {
         listEl.innerHTML = '<p class="muted-text">As questões de prova aparecem aqui automaticamente depois que você concluir sua primeira prova (sem dar spoiler das próximas!).</p>';
         updateGlossaryRevealAllBtn();
+        updateGlossaryQuizScoreLabel();
         return;
       }
 
       if (matches.length === 0) {
         listEl.innerHTML = '<p class="muted-text">Nenhuma questão encontrada para esse filtro.</p>';
         updateGlossaryRevealAllBtn();
+        updateGlossaryQuizScoreLabel();
         return;
       }
 
       listEl.innerHTML = matches
-        .map(({ subjKey, subjTitle, examId, examTitle, qNumber, starKey, isStarred, question, wasWrong, isResolved }) => {
+        .map(({ subjKey, subjTitle, examId, examTitle, qNumber, starKey, isStarred, question, wasWrong, isResolved }, matchIdx) => {
           const correctLetter = letters[question.correct] || '?';
           const correctText = question.options?.[question.correct] || '';
           const errBadge = wasWrong
@@ -6527,7 +6629,7 @@
             : `<p class="glossary-item-stmt"><strong>${correctLetter})</strong> ${highlightSearchMatch(correctText, query)}</p>
                <p class="muted-text glossary-item-exp">${highlightSearchMatch(question.explanation, query)}</p>`;
           return `
-            <article class="glossary-item">
+            <article class="glossary-item" data-match-idx="${matchIdx}">
               <div class="glossary-item-head">
                 <span class="card-topic-tag">${escapeHtml(subjTitle)} • ${escapeHtml(examTitle)} Q${qNumber}</span>
                 <div class="glossary-item-badges">
@@ -6544,6 +6646,7 @@
         })
         .join('');
       updateGlossaryRevealAllBtn();
+      updateGlossaryQuizScoreLabel();
       return;
     }
 
@@ -6603,12 +6706,13 @@
     if (matches.length === 0) {
       listEl.innerHTML = '<p class="muted-text">Nenhum conceito encontrado para esse filtro.</p>';
       updateGlossaryRevealAllBtn();
+      updateGlossaryQuizScoreLabel();
       return;
     }
 
     listEl.innerHTML = matches
       .map(
-        ({ key, subjTitle, card, errCount, isResolvedErr, boxVal, isStarred }) => {
+        ({ key, subjTitle, card, errCount, isResolvedErr, boxVal, isStarred }, matchIdx) => {
           const isTargetCard = Boolean(glossaryHighlightedCardId && card.id === glossaryHighlightedCardId);
           const vfRevealHtml = hideAnswers
             ? `<div class="glossary-vf-options" data-correct="${card.answer ? 'true' : 'false'}" role="group" aria-label="Auto-teste Verdadeiro ou Falso">
@@ -6624,7 +6728,7 @@
               </details>`
             : `<p class="muted-text glossary-item-exp">${highlightSearchMatch(card.explanation, query)}</p>`;
           return `
-        <article class="glossary-item${isTargetCard ? ' is-target-card' : ''}" data-card-id="${escapeHtml(card.id)}">
+        <article class="glossary-item${isTargetCard ? ' is-target-card' : ''}" data-card-id="${escapeHtml(card.id)}" data-match-idx="${matchIdx}">
           <div class="glossary-item-head">
             <span class="card-topic-tag">${highlightSearchMatch(`${subjTitle} • ${card.topic}`, query)}</span>
             <div class="glossary-item-badges">
@@ -6654,6 +6758,7 @@
       )
       .join('');
     updateGlossaryRevealAllBtn();
+    updateGlossaryQuizScoreLabel();
   }
 
   document.getElementById('glossary-search-input')?.addEventListener('input', () => {
@@ -6928,6 +7033,55 @@
     openCustomExamPractice(questionsToPractice, {
       attemptLabel: `🔍 ${questionsToPractice.length} questão(ões) filtrada(s) no glossário${shouldShuffle ? ' (embaralhadas)' : ''} • Sem gastar tentativas`,
     });
+  });
+
+  document.getElementById('btn-glossary-practice-quiz-errors')?.addEventListener('click', () => {
+    const listEl = document.getElementById('glossary-results-list');
+    if (!listEl) return;
+    const wrongIndices = Array.from(listEl.querySelectorAll('.glossary-item'))
+      .filter((item) => {
+        const group = item.querySelector('.glossary-quiz-options, .glossary-vf-options');
+        return group?.dataset.quizResult === 'wrong';
+      })
+      .map((item) => Number(item.dataset.matchIdx))
+      .filter((n) => !Number.isNaN(n));
+    if (wrongIndices.length === 0) return;
+
+    const shouldShuffle = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
+    if (glossarySource === 'exams') {
+      const questionsToPractice = wrongIndices
+        .map((idx) => lastGlossaryMatchedExams[idx])
+        .filter(Boolean);
+      if (questionsToPractice.length === 0) return;
+      if (shouldShuffle) shuffleArrayInPlace(questionsToPractice);
+      examPausedByDialog = false;
+      if (dialogGlossary?.open) {
+        dialogGlossary.close();
+      }
+      openCustomExamPractice(questionsToPractice, {
+        id: 'custom-glossary-quiz-errors',
+        subjTitle: '🎯 Erros do Auto-teste',
+        title: `Erros do Auto-teste (${questionsToPractice.length} Q)`,
+        attemptLabel: `🎯 ${questionsToPractice.length} questão(ões) errada(s) no Auto-teste${shouldShuffle ? ' (embaralhadas)' : ''} • Sem gastar tentativas`,
+        noticeHtml: '🎯 <strong>Reforço do Auto-teste (Glossário):</strong> Pratique apenas as questões que você errou agora há pouco no Auto-teste, sem gastar tentativas do dia!',
+      });
+      return;
+    }
+
+    const cardsToPractice = wrongIndices
+      .map((idx) => lastGlossaryMatchedCards[idx])
+      .filter(Boolean);
+    if (cardsToPractice.length === 0) return;
+    if (shouldShuffle) shuffleArrayInPlace(cardsToPractice);
+    examPausedByDialog = false;
+    if (dialogGlossary?.open) {
+      dialogGlossary.close();
+    }
+    openCustomVfPractice(
+      cardsToPractice,
+      '🎯 Erros do Auto-teste — Glossário',
+      `🎯 Praticando ${cardsToPractice.length} card(s) errado(s) no Auto-teste${shouldShuffle ? ' (embaralhados)' : ''} • Progresso diário preservado`
+    );
   });
 
   document.getElementById('btn-print-glossary')?.addEventListener('click', () => {
