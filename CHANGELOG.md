@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 27)] — Sincronização de Favoritas/Auto-teste, busca rápida no Gabarito Comentado e treino direto de erros no Histórico
+
+### Melhorias implementadas
+1. **Sincronização bidirecional de Favoritas (`⭐`) e botão `🔄 Zerar Auto-teste` no Glossário (`index.html`, `app.js`, `style.css`)**
+   - Atualizada `syncVisibleStarButtons()` para manter as pílulas de `#result-question-nav` (classe `.is-starred`, `title` e `aria-label`) e `#exam-question-nav` (estrela `★` também durante o simulado) sincronizadas em tempo real, além de atualizar automaticamente o filtro ativo `⭐ Favoritas` no Gabarito tanto ao favoritar quanto ao desfavoritar pelo Glossário ou pelo botão individual `.btn-star-q`.
+   - Adicionado o botão contextual **🔄 Zerar Auto-teste** (`#btn-glossary-reset-quiz`) na barra de ações do `#dialog-glossary` e extraído o helper `resetGlossaryAutoTestState()`, permitindo limpar as marcações, zerar o placar ao vivo e recolher todas as respostas do modo **🙈 Auto-teste** a qualquer momento sem perder a busca ou os filtros ativos.
+
+2. **Busca rápida no Gabarito Comentado e status atual dos erros na revisão do Histórico (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o campo de busca `#result-search-input` (com atalho de teclado **`/`**) em `.result-review-controls` no **Gabarito Comentado**, filtrando em tempo real por enunciado, alternativas, explicação ou título de origem (sem acento via `normalizeSearchText()`) e integrando-se via `getActiveResultFilterSummary()` e `resetAllResultFilters()` aos filtros de status, Raio-X por frente, cópia visível, treino visível e impressão.
+   - Adicionados selos de situação atual (`.result-history-status-badge`: **⚠️ Ainda pendente** ou **✅ Já superado**) nos erros ao abrir tentativas anteriores pelo **📜 Histórico de provas** ou **📚 Mapa das Provas** (`isHistoryReview`), mostrando na hora o que já foi vencido depois.
+
+3. **Treino em 1 clique dos erros no Histórico (`🎯 Erros (N)`) e marcador de pendências no `📚 Mapa das Provas` (`app.js`, `style.css`)**
+   - Adicionado o botão compacto **🎯 Erros (N)** (`practice-history-errors` / `openHistoryExamErrorsPractice()`) em cada prova com erros listada em **📜 Histórico de provas** no Painel, iniciando diretamente o treino livre focado apenas nas questões erradas daquela tentativa.
+   - Adicionado o marcador visual `.has-error` (borda inferior em destaque + contagem de pendências no tooltip) nas pílulas de **📚 Mapa das Provas** em `renderDashboard()` sempre que a prova ainda possuir questões com erro pendente.
+
+---
+
 ## [2026-11-30 (Atualização 26)] — Sincronização do Gabarito/Glossário, treino dos erros do Auto-teste e recorte rápido no Gabarito e Mapa V/F
 
 ### Melhorias implementadas
