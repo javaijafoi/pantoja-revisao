@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 28)] — Estabilidade do Avanço Rápido V/F, busca destacada no Gabarito, status no Histórico e cópia de erros do Auto-teste
+
+### Melhorias implementadas
+1. **Estabilidade do Avanço Rápido V/F ao abrir modais e status em tempo real no `📜 Histórico de provas` (`app.js`, `style.css`)**
+   - Atualizada `pauseExamForModal()` para também executar `clearVfAutoAdvanceTimer()`, impedindo que o timer de avanço rápido (**⚡ Rápido: ON**) avance o cartão V/F em segundo plano enquanto a aluna consulta **🔍 Glossário** ou **📊 Relatório / Save**.
+   - Atualizada a lista expansível de erros em **📜 Histórico de provas** dentro de `renderDashboard()` usando `collectPendingExamErrorKeySet()` para exibir em cada item o selo **⚠️ Pendente** ou **✅ Superado** (`.result-history-status-badge` + classe `.is-resolved` na borda lateral) e resumir no `<summary>` quantos erros seguem pendentes (`N pendente(s)` ou `todos superados ✅`).
+
+2. **Busca inteligente no Gabarito Comentado com destaque (`<mark>`), abertura de comentários e atalhos (`index.html`, `app.js`, `style.css`)**
+   - Criada `updateResultSearchHighlights()` integrada a `applyResultReviewFilter()` e `renderExamResultView()` para destacar em tempo real os termos digitados em `#result-search-input` dentro do enunciado, das alternativas (`.review-opt-text`) e da explicação (`.review-exp-text`), expandindo automaticamente comentários recolhidos quando a busca encontra correspondência apenas na explicação.
+   - Adicionados atalhos diretos em `#result-search-input`: **`Enter`** salta e destaca a primeira questão encontrada e **`Esc`** limpa o campo de busca (ou desfoca quando vazio) para liberar os atalhos de navegação do gabarito.
+
+3. **Cópia dos erros do Auto-teste no Glossário (`💬 Copiar erros`) e `Esc` inteligente na busca (`index.html`, `app.js`)**
+   - Extraído o helper compartilhado `getGlossaryQuizWrongIndices()` e adicionado o botão contextual **💬 Copiar N erro(s)** (`#btn-glossary-copy-quiz-errors`, gerenciado por `updateGlossaryQuizScoreLabel()`) ao lado de **🎯 Treinar erros do Auto-teste**, permitindo copiar de uma vez para o WhatsApp (com a alternativa ou escolha V/F marcada pela aluna) apenas os itens errados no Auto-teste.
+   - Adicionado tratamento da tecla **`Esc`** em `#glossary-search-input` para limpar a busca preenchida antes de fechar o modal `#dialog-glossary` no segundo `Esc`.
+
+---
+
 ## [2026-11-30 (Atualização 27)] — Sincronização de Favoritas/Auto-teste, busca rápida no Gabarito Comentado e treino direto de erros no Histórico
 
 ### Melhorias implementadas

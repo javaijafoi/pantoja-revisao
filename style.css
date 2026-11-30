@@ -691,6 +691,10 @@ body {
   font-weight: 700;
 }
 
+.history-wrong-details.is-all-resolved summary {
+  color: var(--vf-true-color);
+}
+
 .history-wrong-list {
   list-style: none;
   padding-left: 0;
@@ -706,6 +710,10 @@ body {
   border-left: 3px solid var(--vf-false-color);
   background: var(--pico-card-background-color);
   font-size: 0.75rem;
+}
+
+.history-wrong-list li.is-resolved {
+  border-left-color: var(--vf-true-color);
 }
 
 .vf-header-badges {
@@ -1836,6 +1844,7 @@ dialog::backdrop {
   font-size: 0.8rem;
 }
 
+.review-q-card mark,
 .glossary-item mark {
   background: rgba(245, 158, 11, 0.28);
   color: inherit;
