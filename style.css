@@ -1898,6 +1898,22 @@ dialog::backdrop {
   margin: 0.45rem 0 0.25rem;
 }
 
+.glossary-vf-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.45rem 0 0.25rem;
+}
+
+.glossary-vf-opt {
+  text-align: center;
+  font-weight: 700;
+}
+
+.history-wrong-actions {
+  margin-top: 0.45rem;
+}
+
 .glossary-quiz-opt {
   text-align: left;
   width: 100%;

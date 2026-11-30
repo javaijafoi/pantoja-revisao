@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 25)] — Auto-teste V/F com placar e cópia sem spoiler no Glossário, limpeza de rascunhos de erros e ações rápidas no Histórico
+
+### Melhorias implementadas
+1. **Auto-teste completo (`🃏 Cartões V/F` + `📝 Provas já feitas`), placar ao vivo e cópia sem spoiler no Glossário (`app.js`, `style.css`)**
+   - Corrigida `lastGlossaryExportText` em `renderGlossaryResults()` para respeitar **🙈 Auto-teste**: ao copiar a lista com Auto-teste ativo, respostas e explicações não vazam mais (`( ) V  ( ) F` nos cartões V/F e `[ ] A)`–`[ ] D)` nas provas), e `#btn-copy-glossary` alterna para **📋 Copiar exercícios** com toast contextual.
+   - Adicionados botões interativos **👈 FALSO** e **VERDADEIRO 👉** (`.glossary-vf-options` / `.glossary-vf-opt`) nos cartões de **🃏 Cartões V/F** quando **🙈 Auto-teste** está ativo, destacando acerto/erro e abrindo `.glossary-reveal-details` automaticamente.
+   - Adicionada `updateGlossaryQuizScoreLabel()` para exibir o placar ao vivo em `#glossary-count-label` (`• Auto-teste: X/Y acerto(s)`) e limpá-lo ao clicar em **🙈 Ocultar todos**.
+
+2. **Sincronização do Mapa dos 30 Cards no Painel e limpeza de rascunhos órfãos em Treinos de Erros (`app.js`)**
+   - Estendida `syncVisibleStarButtons()` para atualizar também os botões de favoritos do Painel e as pílulas `.vf-map-pill` em **🃏 Mapa dos 30 Cards V/F** (badge `★` e `title`) imediatamente ao favoritar ou desfavoritar dentro de **🎯 Pontos de atenção V/F** ou do Glossário.
+   - Criadas `pruneDraftEntriesByValidKeys()` e `pruneResolvedErrorDrillDrafts()` (chamadas após `gradeAndShowExamResult()`, `gradeAndShowErrorDrillResult()` e `gradeAndShowPracticeResult()`), removendo chaves de questões já resolvidas e cronômetros residuais de `error-drill` e `mixed-error-drill`.
+
+3. **Ações rápidas nos erros do Histórico de Provas e proteção de botões vazios no Gabarito (`app.js`, `style.css`)**
+   - Adicionados botões compactos **🔍 Glossário**, **☆ Favoritar / ⭐ Favorita** e **💬 Copiar dúvida** (`.history-wrong-actions`) em cada questão errada listada em **📜 Histórico de provas** no Painel, com sincronização em tempo real dos favoritos e preservação da alternativa marcada pela aluna na cópia para o WhatsApp.
+   - Atualizada `applyResultReviewFilter()` para desabilitar **📋 Copiar visíveis** (`#btn-copy-visible-result`) e **🖨️ Imprimir Gabarito** (`#btn-print-exam-result`) quando a combinação de filtros resultar em 0 questões visíveis.
+
+---
+
 ## [2026-11-30 (Atualização 24)] — Estabilidade V/F e Gabarito, Auto-teste interativo em Provas no Glossário e Guia de Revisão por Frente
 
 ### Melhorias implementadas
