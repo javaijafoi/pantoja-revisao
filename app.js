@@ -7,6 +7,7 @@
   'use strict';
 
   const STORAGE_KEY = 'pantoja_ciencias_v1';
+  const BACKUP_STORAGE_KEY = 'pantoja_ciencias_v1_backup';
 
   // Fallback for <dialog closedby="any"> when browser lacks native closedBy
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
@@ -256,6 +257,37 @@
     return saved;
   }
 
+  function hasBackupWorthyState(state) {
+    if (!state || typeof state !== 'object' || !state.subjects) return false;
+    if (hasAnyProgressToday(state)) return true;
+    const hasStarred = Object.values(state.starredItems?.cards || {}).some(Boolean)
+      || Object.values(state.starredItems?.questions || {}).some(Boolean);
+    if (hasStarred) return true;
+    return Object.values(state.subjects).some((st) => {
+      if (!st || typeof st !== 'object') return false;
+      if (Array.isArray(st.examHistory) && st.examHistory.length > 0) return true;
+      return Object.values(st.cardErrorsTotal || {}).some((n) => (n || 0) > 0);
+    });
+  }
+
+  function savePreActionBackup(stateObj = appState) {
+    try {
+      if (hasBackupWorthyState(stateObj)) {
+        localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(stateObj));
+      }
+    } catch (err) {
+      // Ignore quota errors
+    }
+  }
+
+  function hasPreActionBackup() {
+    try {
+      return Boolean(localStorage.getItem(BACKUP_STORAGE_KEY));
+    } catch (err) {
+      return false;
+    }
+  }
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
@@ -377,6 +409,7 @@
   let examTimerInterval = null;
   function createEmptyVfSessionStats() {
     return {
+      startedAt: Date.now(),
       answered: 0,
       correct: 0,
       wrong: 0,
@@ -991,7 +1024,7 @@
     const mixedErrorQuestions = totalPendingExamErrors > 0 ? collectMixedPendingExamErrors() : [];
     const mixedErrorDraft = getExamDraftStatus('mixed:mixed-error-drill', mixedErrorQuestions, (q, idx) => q._errorKey || q.id || String(idx));
 
-    const { byPracticeKey } = collectCompletedExamPoolBySubject();
+    const { bySubject, byPracticeKey } = collectCompletedExamPoolBySubject();
     const hasCompletedPool = byPracticeKey.size > 0;
     const savedMixedOrder = Array.isArray(appState.examDraftOrders?.['mixed:mixed-general-practice'])
       ? appState.examDraftOrders['mixed:mixed-general-practice'].map((pKey) => byPracticeKey.get(pKey)).filter(Boolean)
@@ -1002,6 +1035,14 @@
 
     const starredCards = collectStarredCards();
     const starredQuestions = collectStarredQuestions();
+    const starredByKey = new Map(starredQuestions.map((q) => [q._practiceKey, q]));
+    const savedStarredOrder = Array.isArray(appState.examDraftOrders?.['mixed:starred-questions-practice'])
+      ? appState.examDraftOrders['mixed:starred-questions-practice'].map((pKey) => starredByKey.get(pKey)).filter(Boolean)
+      : [];
+    const starredOrderMatches = savedStarredOrder.length === starredQuestions.length && starredQuestions.length > 0;
+    const starredDraft = starredOrderMatches
+      ? getExamDraftStatus('mixed:starred-questions-practice', savedStarredOrder, (q, idx) => q._practiceKey || String(idx))
+      : { hasDraft: false };
 
     const mixedButtons = [];
     if (totalPendingVfErrors > 0) {
@@ -1026,7 +1067,10 @@
       mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-vf">⭐ Favoritas V/F (${starredCards.length})</button>`);
     }
     if (starredQuestions.length > 0) {
-      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-exams">⭐ Questões Favoritas (${starredQuestions.length})</button>`);
+      const starredLabel = starredDraft.hasDraft
+        ? `📝 Continuar Favoritas ${formatDraftButtonProgress(starredDraft)}`
+        : `⭐ Questões Favoritas (${starredQuestions.length})`;
+      mixedButtons.push(`<button type="button" class="outline secondary btn-xs" id="btn-mixed-starred-exams">${starredLabel}</button>`);
     }
 
     const mixedActionsHtml = mixedButtons.length > 0
@@ -1084,6 +1128,7 @@
     }
 
     container.innerHTML = '';
+    const { bySubject: completedPoolBySubj, byPracticeKey: completedPoolByKey } = collectCompletedExamPoolBySubject();
 
     for (const key of ['quimica', 'biologia', 'fisica']) {
       const subj = subjects[key];
@@ -1337,6 +1382,15 @@
         `
         : '';
 
+      const subjCompletedPool = completedPoolBySubj[key] || [];
+      const subjPracticeDraftKey = `${key}:subject-practice`;
+      const savedSubjPracticeOrder = Array.isArray(appState.examDraftOrders?.[subjPracticeDraftKey])
+        ? appState.examDraftOrders[subjPracticeDraftKey].map((pKey) => completedPoolByKey.get(pKey)).filter(Boolean)
+        : [];
+      const subjPracticeDraft = savedSubjPracticeOrder.length > 0
+        ? getExamDraftStatus(subjPracticeDraftKey, savedSubjPracticeOrder, (q, idx) => q._practiceKey || String(idx))
+        : { hasDraft: false };
+
       const cardEl = document.createElement('article');
       cardEl.className = 'subject-card';
       cardEl.dataset.subject = key;
@@ -1413,6 +1467,13 @@
                 </button>`
               : ''
           }
+          ${
+            subjCompletedPool.length > 0
+              ? `<button type="button" class="outline secondary" data-action="start-subject-practice" data-subject="${key}" title="Treino livre sem spoiler com até 10 questões das provas já realizadas nesta frente">
+                  ${subjPracticeDraft.hasDraft ? `📝 Continuar Treino Livre ${formatDraftButtonProgress(subjPracticeDraft)}` : `🎲 Treino Livre (${Math.min(10, subjCompletedPool.length)} Q)`}
+                </button>`
+              : ''
+          }
         </div>
       `;
 
@@ -1457,6 +1518,8 @@
       openExam(subjKey);
     } else if (action === 'start-exam-errors') {
       openExamErrorDrill(subjKey);
+    } else if (action === 'start-subject-practice') {
+      openSubjectCompletedPractice(subjKey);
     } else if (action === 'review-history-exam') {
       openHistoryExamResult(subjKey, Number(btn.dataset.historyIndex));
     } else if (action === 'retake-history-exam') {
@@ -2008,12 +2071,19 @@
       const streakHtml = vfSessionStats.bestStreak >= 2
         ? `<span>🔥 Melhor sequência: ${vfSessionStats.bestStreak}</span>`
         : '';
+      const sessionDurationSecs = vfSessionStats.startedAt
+        ? Math.max(1, Math.round((Date.now() - vfSessionStats.startedAt) / 1000))
+        : null;
+      const durationHtml = sessionDurationSecs
+        ? `<span>⏱️ ${formatDuration(sessionDurationSecs)}</span>`
+        : '';
       const sessionSummaryHtml = vfSessionStats.answered > 0
         ? `<div class="vf-session-summary">
             <div class="vf-session-summary-metrics">
               <span>🎯 Precisão: ${accPct}%</span>
               <span>✅ ${vfSessionStats.correct} acerto(s)</span>
               <span>❌ ${vfSessionStats.wrong} erro(s)</span>
+              ${durationHtml}
               ${streakHtml}
             </div>
             ${topicsHtml}
@@ -2024,7 +2094,8 @@
         .filter((c) => vfSessionStats.wrongCardIds.has(c.id))
         .map((c) => (c._subjKey ? c : { ...c, _subjKey: activeSubjectKey, _subjTitle: subj.title }));
       const sessionWrongBtnHtml = sessionWrongCards.length > 0
-        ? `<button type="button" class="outline primary" id="btn-go-to-session-errors-now">🎯 Reforçar ${sessionWrongCards.length} erro(s) desta sessão</button>`
+        ? `<button type="button" class="outline primary" id="btn-go-to-session-errors-now">🎯 Reforçar ${sessionWrongCards.length} erro(s) desta sessão</button>
+           <button type="button" class="outline secondary" id="btn-copy-vf-session-errors">💬 Copiar ${sessionWrongCards.length} erro(s) p/ dúvida</button>`
         : '';
 
       const doneLi = document.createElement('li');
@@ -2103,6 +2174,13 @@
           '🎯 Reforço da Sessão V/F',
           `🎯 Praticando os ${sessionWrongCards.length} cartão(ões) com erro na sessão anterior • Progresso diário preservado`
         );
+      });
+      document.getElementById('btn-copy-vf-session-errors')?.addEventListener('click', async () => {
+        const text = sessionWrongCards
+          .map((cardObj) => buildSingleVfCardWhatsAppText({ cardObj, includeUserChoice: false }))
+          .join('\n\n');
+        const copied = await copyTextToClipboard(text);
+        showToast(copied ? '💬 Erros da sessão copiados para tirar dúvida no WhatsApp!' : '⚠️ Não foi possível copiar automaticamente.');
       });
       document.getElementById('btn-new-mixed-vf-challenge')?.addEventListener('click', () => {
         openMixedVfChallenge();
@@ -2378,6 +2456,7 @@
     if (!currentFeedbackCardId) return;
     const isStarred = toggleStarItem('cards', currentFeedbackCardId);
     applyStarButtonVisual(e.currentTarget, isStarred, false);
+    syncVisibleStarButtons('cards', currentFeedbackCardId, isStarred);
     showToast(isStarred ? '⭐ Cartão adicionado às favoritas!' : '☆ Cartão removido das favoritas.');
   });
 
@@ -2993,6 +3072,59 @@
     });
   }
 
+  function openSubjectCompletedPractice(subjKey, forceFresh = false) {
+    const subj = getSubjectsMap()[subjKey];
+    if (!subj) return;
+    const draftKey = `${subjKey}:subject-practice`;
+    const { bySubject, byPracticeKey } = collectCompletedExamPoolBySubject();
+    const pool = bySubject[subjKey] || [];
+    if (pool.length === 0) {
+      showToast(`Faça pelo menos 1 prova de ${subj.title} primeiro para liberar o Treino Livre (sem spoiler)!`);
+      return;
+    }
+
+    if (forceFresh) {
+      clearExamDraftState(draftKey, true);
+    }
+
+    let selected = [];
+    const savedOrder = !forceFresh && Array.isArray(appState.examDraftOrders?.[draftKey])
+      ? appState.examDraftOrders[draftKey]
+      : null;
+
+    if (savedOrder && savedOrder.length > 0) {
+      selected = savedOrder.map((pKey) => byPracticeKey.get(pKey)).filter(Boolean);
+    }
+
+    if (selected.length === 0) {
+      const targetCount = Math.min(10, pool.length);
+      const candidates = [...pool];
+      shuffleArrayInPlace(candidates);
+      candidates.sort((a, b) => b._priority - a._priority);
+      selected = candidates.slice(0, targetCount);
+      shuffleArrayInPlace(selected);
+      if (!appState.examDraftOrders || typeof appState.examDraftOrders !== 'object') {
+        appState.examDraftOrders = {};
+      }
+      appState.examDraftOrders[draftKey] = selected.map((q) => q._practiceKey);
+      saveState();
+    }
+
+    renderExamView({
+      subjKey,
+      subj,
+      examObj: {
+        id: 'subject-practice',
+        title: `Treino Livre (${selected.length} Q)`,
+        questions: selected,
+        _skipComparison: true,
+      },
+      attemptLabel: `🎲 ${selected.length} questão(ões) de provas já concluídas de ${subj.title} • Sem spoiler e sem gastar tentativas`,
+      noticeHtml: `🎲 <strong>Treino Livre — ${escapeHtml(subj.title)}:</strong> Questões sorteadas apenas das provas que você já concluiu nesta frente (priorizando erros antigos). Acertos também dão baixa nas pendências!`,
+      mode: 'practice',
+    });
+  }
+
   function openCustomExamPractice(questionsList, options = {}) {
     if (!Array.isArray(questionsList) || questionsList.length === 0) {
       showToast('Selecione pelo menos 1 questão de prova já feita no glossário para treinar!');
@@ -3005,10 +3137,13 @@
       title = `Questões Selecionadas (${questionsList.length} Q)`,
       attemptLabel = `🔍 ${questionsList.length} questão(ões) filtrada(s) no glossário • Sem gastar tentativas`,
       noticeHtml = '🔍 <strong>Treino pelo Glossário:</strong> Pratique as questões filtradas sem gastar tentativas do dia. Acertos também dão baixa nas pendências!',
+      preserveDraft = false,
     } = options;
 
     const draftKey = `mixed:${id}`;
-    clearExamDraftState(draftKey, true);
+    if (!preserveDraft) {
+      clearExamDraftState(draftKey, true);
+    }
     renderExamView({
       subjKey: 'mixed',
       subj: { title: subjTitle },
@@ -3030,12 +3165,31 @@
       showToast('Você ainda não marcou nenhuma questão de prova com ⭐.');
       return;
     }
-    openCustomExamPractice(starredQuestions, {
+    const draftKey = 'mixed:starred-questions-practice';
+    const byKey = new Map(starredQuestions.map((q) => [q._practiceKey, q]));
+    const savedOrder = Array.isArray(appState.examDraftOrders?.[draftKey])
+      ? appState.examDraftOrders[draftKey]
+      : null;
+    const preserved = savedOrder
+      ? savedOrder.map((pKey) => byKey.get(pKey)).filter(Boolean)
+      : [];
+    const sameSet = preserved.length === starredQuestions.length;
+    if (!sameSet) {
+      clearExamDraftState(draftKey, true);
+      if (!appState.examDraftOrders || typeof appState.examDraftOrders !== 'object') {
+        appState.examDraftOrders = {};
+      }
+      appState.examDraftOrders[draftKey] = starredQuestions.map((q) => q._practiceKey);
+      saveState();
+    }
+    const orderedQuestions = sameSet ? preserved : starredQuestions;
+    openCustomExamPractice(orderedQuestions, {
       id: 'starred-questions-practice',
       subjTitle: '⭐ Questões Favoritas',
-      title: `Favoritas (${starredQuestions.length} Q)`,
-      attemptLabel: `⭐ ${starredQuestions.length} questão(ões) favoritada(s) • Sem gastar tentativas`,
+      title: `Favoritas (${orderedQuestions.length} Q)`,
+      attemptLabel: `⭐ ${orderedQuestions.length} questão(ões) favoritada(s) • Sem gastar tentativas`,
       noticeHtml: '⭐ <strong>Questões Favoritas:</strong> Pratique suas questões marcadas com estrela sem gastar tentativas do dia. Acertos também dão baixa nas pendências!',
+      preserveDraft: sameSet,
     });
   }
 
@@ -3607,6 +3761,7 @@
       }
     }
 
+    let visibleCount = 0;
     for (const card of reviewContainer.querySelectorAll('.review-q-card')) {
       const matchesSubject = activeResultSubjectFilter === 'all' || card.dataset.subjKey === activeResultSubjectFilter;
       let matchesMode = true;
@@ -3617,13 +3772,23 @@
       }
       const isHidden = !(matchesSubject && matchesMode);
       card.hidden = isHidden;
+      if (!isHidden) visibleCount++;
       const pill = resultNav?.querySelector(`.exam-nav-pill[data-q-index="${card.dataset.qIndex}"]`);
       if (pill) {
         pill.classList.toggle('is-filtered-out', isHidden);
       }
     }
+    const emptyEl = document.getElementById('result-filter-empty');
+    if (emptyEl) {
+      emptyEl.hidden = visibleCount > 0;
+    }
     updateToggleAllExplanationsBtn();
   }
+
+  document.getElementById('btn-clear-result-filters')?.addEventListener('click', () => {
+    activeResultSubjectFilter = 'all';
+    applyResultReviewFilter('all');
+  });
 
   document.getElementById('result-filter-bar')?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-filter]');
@@ -3759,7 +3924,7 @@
   }
 
   function getExamScoreComparisonNote(subjKey, examObj, score, excludeHistoryIndex = null) {
-    if (!subjKey || subjKey === 'mixed' || !examObj || examObj._isSpecificErrors) return '';
+    if (!subjKey || subjKey === 'mixed' || !examObj || examObj._isSpecificErrors || examObj._skipComparison) return '';
     const st = appState.subjects?.[subjKey];
     const history = Array.isArray(st?.examHistory) ? st.examHistory : [];
     const baseExamId = examObj._sourceExamId || examObj.id;
@@ -3978,17 +4143,24 @@
         btnNewMixed.textContent = '🎲 Sortear novo Simulado Misto';
         btnNewMixed.addEventListener('click', () => openMixedCompletedPractice(true));
         ctaContainer.appendChild(btnNewMixed);
+      } else if (examObj.id === 'subject-practice' && subjKey !== 'mixed') {
+        const btnNewSubjPractice = document.createElement('button');
+        btnNewSubjPractice.type = 'button';
+        btnNewSubjPractice.className = 'primary';
+        btnNewSubjPractice.textContent = `🎲 Sortear novo Treino Livre de ${subj.title}`;
+        btnNewSubjPractice.addEventListener('click', () => openSubjectCompletedPractice(subjKey, true));
+        ctaContainer.appendChild(btnNewSubjPractice);
       }
       const btnRetake = document.createElement('button');
       btnRetake.type = 'button';
-      btnRetake.className = examObj.id === 'mixed-general-practice' ? 'outline secondary' : 'primary';
+      btnRetake.className = examObj.id === 'mixed-general-practice' || examObj.id === 'subject-practice' ? 'outline secondary' : 'primary';
       btnRetake.textContent = '🔁 Refazer este treino';
       btnRetake.addEventListener('click', () => {
-        if (examObj.id === 'mixed-general-practice') {
+        if (examObj.id === 'mixed-general-practice' || examObj.id === 'subject-practice') {
           if (!appState.examDraftOrders || typeof appState.examDraftOrders !== 'object') {
             appState.examDraftOrders = {};
           }
-          appState.examDraftOrders['mixed:mixed-general-practice'] = examObj.questions.map((q) => q._practiceKey).filter(Boolean);
+          appState.examDraftOrders[`${subjKey}:${examObj.id}`] = examObj.questions.map((q) => q._practiceKey).filter(Boolean);
           saveState();
         }
         renderExamView({
@@ -4300,6 +4472,41 @@
     });
     const copied = await copyTextToClipboard(text);
     showToast(copied ? `💬 Questão ${idx + 1} copiada para tirar dúvida!` : '⚠️ Não foi possível copiar automaticamente.');
+  });
+
+  // Keyboard shortcuts for Exam Result / Gabarito view
+  document.addEventListener('keydown', (e) => {
+    const resultView = document.getElementById('view-exam-result');
+    if (!resultView || resultView.hidden) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const key = e.key.toLowerCase();
+    if (key === '1') {
+      e.preventDefault();
+      document.getElementById('btn-filter-all')?.click();
+    } else if (key === '2') {
+      const wrongBtn = document.getElementById('btn-filter-wrong');
+      if (wrongBtn && !wrongBtn.disabled) {
+        e.preventDefault();
+        wrongBtn.click();
+      }
+    } else if (key === '3') {
+      const starredBtn = document.getElementById('btn-filter-starred');
+      if (starredBtn && !starredBtn.disabled) {
+        e.preventDefault();
+        starredBtn.click();
+      }
+    } else if (key === 'c') {
+      const toggleExpBtn = document.getElementById('btn-toggle-all-explanations');
+      if (toggleExpBtn && !toggleExpBtn.disabled) {
+        e.preventDefault();
+        toggleExpBtn.click();
+      }
+    }
   });
 
   function openHistoryExamResult(subjKey, historyIndex) {
@@ -4894,6 +5101,12 @@
     `;
   }
 
+  function updateRestoreBackupButton() {
+    const btn = document.getElementById('btn-restore-backup');
+    if (!btn) return;
+    btn.hidden = !hasPreActionBackup();
+  }
+
   function updateReportTextarea() {
     const ta = document.getElementById('report-textarea');
     const labelEl = document.getElementById('report-textarea-label');
@@ -4921,6 +5134,7 @@
         ? buildStudyGuideText(studyGuideScope)
         : generateReportAndSaveText();
     }
+    updateRestoreBackupButton();
   }
 
   document.getElementById('report-preview-tabs')?.addEventListener('click', (e) => {
@@ -5094,6 +5308,7 @@
       if (!parsed || typeof parsed !== 'object' || !parsed.subjects) {
         throw new Error('Formato inválido');
       }
+      savePreActionBackup(appState);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       appState = loadState();
       checkDailyRollover();
@@ -5774,10 +5989,48 @@
     () => !isDayFullyFinished(appState)
   );
 
+  const resetRestoreBackupConfirm = setupTwoStepConfirm(
+    document.getElementById('btn-restore-backup'),
+    '⚠️ Clique de novo para restaurar backup',
+    () => {
+      try {
+        const rawBackup = localStorage.getItem(BACKUP_STORAGE_KEY);
+        if (!rawBackup) {
+          showToast('⚠️ Nenhum backup automático disponível.');
+          updateRestoreBackupButton();
+          return;
+        }
+        const parsedBackup = JSON.parse(rawBackup);
+        if (!parsedBackup || typeof parsedBackup !== 'object' || !parsedBackup.subjects) {
+          throw new Error('Backup inválido');
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsedBackup));
+        localStorage.removeItem(BACKUP_STORAGE_KEY);
+        appState = loadState();
+        checkDailyRollover();
+        examFocusMode = Boolean(appState.examFocusMode);
+        examAutoAdvance = Boolean(appState.examAutoAdvance);
+        lastVfUndoSnapshot = null;
+        clearExamAutoAdvanceTimer();
+        examPausedByDialog = false;
+        stopExamTimer();
+        saveState();
+        applyTheme(appState.theme || 'light');
+        renderDashboard();
+        updateReportTextarea();
+        showView('view-dashboard');
+        showToast('↩️ Estado anterior restaurado com sucesso!');
+      } catch (err) {
+        showToast('❌ Não foi possível restaurar o backup automático.');
+      }
+    }
+  );
+
   const resetAllConfirm = setupTwoStepConfirm(
     document.getElementById('btn-reset-all'),
     '⚠️ Clique de novo para ZERAR TUDO',
     () => {
+      savePreActionBackup(appState);
       localStorage.removeItem(STORAGE_KEY);
       lastVfUndoSnapshot = null;
       clearExamAutoAdvanceTimer();
@@ -5789,11 +6042,12 @@
       renderDashboard();
       updateReportTextarea();
       showView('view-dashboard');
-      showToast('🗑️ Progresso zerado.');
+      showToast('🗑️ Progresso zerado (backup automático salvo na janela de Relatório).');
     }
   );
 
   dialogReport?.addEventListener('close', () => {
+    resetRestoreBackupConfirm?.();
     resetAdvanceDayConfirm?.();
     resetAllConfirm?.();
     resumeExamAfterModal();

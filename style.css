@@ -1862,6 +1862,22 @@ dialog::backdrop {
   margin-left: 0.35rem;
 }
 
+.result-keyboard-hint {
+  margin-top: -0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.result-filter-empty {
+  text-align: center;
+  padding: 1.25rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px dashed var(--pico-muted-border-color);
+}
+
+.result-filter-empty p {
+  margin-bottom: 0.65rem;
+}
+
 .print-only-area {
   display: none;
 }

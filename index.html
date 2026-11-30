@@ -264,6 +264,13 @@
         </div>
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
+      <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
+        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Abrir/recolher comentários
+      </small>
+      <article id="result-filter-empty" class="result-filter-empty" hidden>
+        <p class="muted-text">Nenhuma questão corresponde à combinação de filtros ativa.</p>
+        <button type="button" class="outline primary btn-sm" id="btn-clear-result-filters">🔄 Limpar filtros do gabarito</button>
+      </article>
       <div id="result-review-container">
         <!-- Detailed review of each question with optional/expanded explanation -->
       </div>
@@ -334,6 +341,9 @@
         </div>
         <hr>
         <div class="admin-actions">
+          <button type="button" class="outline primary btn-sm" id="btn-restore-backup" hidden>
+            ↩️ Restaurar estado anterior (backup automático)
+          </button>
           <button type="button" class="outline contrast btn-sm" id="btn-advance-day">
             ⏭️ Virar o Dia (Preparar Revisão de Amanhã com foco nos erros)
           </button>

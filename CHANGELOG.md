@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-29 (Atualização 18)] — Treino Livre por frente, backup automático de segurança, tempo/cópia no V/F e atalhos no Gabarito
+
+### Melhorias implementadas
+1. **Estado vazio no Gabarito, preservação de rascunho em Favoritas e backup automático anti-reset (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o aviso `#result-filter-empty` com o botão **🔄 Limpar filtros do gabarito** (`#btn-clear-result-filters`) em `applyResultReviewFilter()`, exibido quando a combinação de filtro por frente (Raio-X) e status (*Apenas Erros* / *⭐ Favoritas*) retorna 0 questões.
+   - Atualizada `openCustomExamPractice()` com suporte a `preserveDraft` e atualizada `openStarredExamPractice()` + `renderGlobalDaySummary()` para preservar o progresso parcial em `mixed:starred-questions-practice` (enquanto o conjunto de favoritas não mudar), exibindo **📝 Continuar Favoritas (X/Y)** na barra mista, além de sincronizar `#btn-star-vf` via `syncVisibleStarButtons()`.
+   - Adicionado backup automático em `localStorage` (`BACKUP_STORAGE_KEY` via `savePreActionBackup()`) antes de **🗑️ Zerar Todo o Progresso** ou importar um save JSON, liberando o botão de confirmação em dois cliques **↩️ Restaurar estado anterior (backup automático)** (`#btn-restore-backup`) no `#dialog-report`.
+
+2. **🎲 Treino Livre por Frente (Sem Spoiler) nos cards de Química, Biologia e Física (`app.js`)**
+   - Implementada `openSubjectCompletedPractice(subjKey, forceFresh)` e integrada aos cards de cada matéria em `renderDashboard()` sempre que houver ao menos 1 prova concluída na frente, sorteando até 10 questões apenas das provas já feitas naquela matéria (priorizando erros pendentes e evitando spoiler das provas futuras).
+   - Suporte completo a retomada de rascunho (`📝 Continuar Treino Livre (X/Y)`), cronômetro, eliminação de alternativas (`✂️`), embaralhamento persistido de opções, baixa automática em `resolvedExamErrors` / `practiceWrongErrors` e botão **🎲 Sortear novo Treino Livre** no resultado (sem comparação falsa com histórico via `_skipComparison`).
+
+3. **Duração e cópia de erros na conclusão V/F + atalhos de teclado no Gabarito Comentado (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o campo `startedAt` em `createEmptyVfSessionStats()` para exibir o tempo total da sessão (`⏱️ MM:SS`) no resumo final dos flashcards V/F em `renderCurrentFlashcard()`, além do botão **💬 Copiar N erro(s) p/ dúvida** (`#btn-copy-vf-session-errors`) para enviar ao WhatsApp todos os cartões errados na sessão recém-terminada.
+   - Adicionados atalhos de teclado no **Gabarito Comentado** (`#view-exam-result`): `1` = *Todas*, `2` = *Apenas Erros*, `3` = *⭐ Favoritas* e `C` = *Abrir/Recolher comentários*, acompanhados da legenda `.result-keyboard-hint`.
+
+---
+
 ## [2026-11-29 (Atualização 17)] — Precisão na cópia de dúvidas, Glossário embaralhado/imprimível e Desafio Misto V/F
 
 ### Melhorias implementadas
