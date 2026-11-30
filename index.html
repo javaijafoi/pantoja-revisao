@@ -119,7 +119,7 @@
         <span><strong>VERDADEIRO</strong> = Arraste p/ Direita 👉</span>
       </p>
       <p class="keyboard-hint" id="vf-keyboard-hint">
-        ⌨️ Atalhos: <kbd>←</kbd> ou <kbd>F</kbd> = Falso • <kbd>→</kbd> ou <kbd>V</kbd> = Verdadeiro • <kbd>S</kbd> = Pular • <kbd>E</kbd> = Explicação • <kbd>B</kbd> = Favoritar • <kbd>D</kbd> = Dúvida • <kbd>U</kbd> = Desfazer • <kbd>Enter</kbd> = Próximo
+        ⌨️ Atalhos: <kbd>←</kbd> ou <kbd>F</kbd> = Falso • <kbd>→</kbd> ou <kbd>V</kbd> = Verdadeiro • <kbd>S</kbd> = Pular • <kbd>E</kbd> = Explicação • <kbd>G</kbd> = Glossário • <kbd>B</kbd> = Favoritar • <kbd>D</kbd> = Dúvida • <kbd>U</kbd> = Desfazer • <kbd>Enter</kbd> = Próximo
       </p>
 
       <!-- Native CSS Scroll-Snap Swipe Deck (modern-web-guidance swipe-to-remove pattern) -->
@@ -144,6 +144,9 @@
         <div class="feedback-actions">
           <button type="button" class="outline secondary" id="btn-toggle-explanation">
             💡 Ver Explicação
+          </button>
+          <button type="button" class="outline secondary" id="btn-vf-open-glossary" title="Buscar este tema no Glossário (atalho G)">
+            🔍 Ver tema
           </button>
           <button type="button" class="outline secondary" id="btn-copy-vf-doubt" title="Copiar este cartão V/F para tirar dúvida no WhatsApp (atalho D)">
             💬 Copiar dúvida
@@ -210,7 +213,7 @@
       <article class="simulado-notice">
         <small id="exam-simulado-notice-text">📝 <strong>Modo Simulado:</strong> Responda as 10 questões com calma. A nota e o gabarito comentado aparecem ao entregar a prova no final.</small>
         <small class="keyboard-hint exam-keyboard-hint">
-          ⌨️ Atalhos: <kbd>A</kbd>-<kbd>D</kbd> (ou <kbd>1</kbd>-<kbd>4</kbd>) = Marcar • <kbd>R</kbd> = Revisar depois • <kbd>F</kbd> = Favoritar • <kbd>C</kbd> = Limpar questão • <kbd>N</kbd> = Próx. em branco • <kbd>P</kbd> = Pausar tempo • <kbd>[</kbd> <kbd>]</kbd> = Questão anterior/próxima
+          ⌨️ Atalhos: <kbd>A</kbd>-<kbd>D</kbd> (ou <kbd>1</kbd>-<kbd>4</kbd>) = Marcar • <kbd>Shift</kbd>+<kbd>A</kbd>-<kbd>D</kbd> = Riscar • <kbd>R</kbd> = Revisar depois • <kbd>M</kbd> = Próx. marcada • <kbd>F</kbd> = Favoritar • <kbd>C</kbd> = Limpar questão • <kbd>N</kbd> = Próx. em branco • <kbd>P</kbd> = Pausar tempo • <kbd>[</kbd> <kbd>]</kbd> = Questão anterior/próxima
         </small>
       </article>
 
@@ -266,8 +269,9 @@
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
       <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
-        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Abrir/recolher comentários • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
+        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
       </small>
+      <div id="result-filter-status" class="result-filter-status" hidden></div>
       <article id="result-filter-empty" class="result-filter-empty" hidden>
         <p class="muted-text">Nenhuma questão corresponde à combinação de filtros ativa.</p>
         <button type="button" class="outline primary btn-sm" id="btn-clear-result-filters">🔄 Limpar filtros do gabarito</button>

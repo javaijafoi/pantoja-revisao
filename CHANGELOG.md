@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 20)] — Rastreabilidade no Guia/WhatsApp, atalho direto ao Glossário e produtividade no Simulado/Gabarito
+
+### Melhorias implementadas
+1. **Rastreabilidade de questões no Guia de Revisão, cópias de dúvida completas e limpeza pós-impressão (`app.js`)**
+   - Adicionado o helper `formatGuideExamPrefix()` para preservar a numeração original (`• QN`) das questões de prova em `buildStudyGuideText()` e `buildStudyGuidePrintHtml()` (tanto nas seções por frente quanto em *Outras Favoritas*), mantendo a referência exata ao copiar, baixar `.txt` ou imprimir/salvar em PDF.
+   - Atualizada `buildSingleQuestionWhatsAppText()` para incluir sempre `💡 Comentário` (inclusive quando a aluna acerta uma questão e usa `💬 Copiar dúvida`), padronizando com `buildSingleVfCardWhatsAppText()`.
+   - Adicionada limpeza automática de `#print-study-guide-area` no evento `afterprint` para evitar acúmulo residual no DOM após imprimir ou cancelar impressão.
+
+2. **Acesso direto ao Glossário a partir do Feedback V/F e do Gabarito Comentado (`index.html`, `app.js`)**
+   - Implementados `openGlossaryWithFilter()`, `extractTopicSearchQuery()` e `extractQuestionGlossaryQuery()` para abrir o `#dialog-glossary` já filtrado pela frente da questão/cartão e com palavra-chave científica relevante (com fallback automático para manter a frente filtrada caso o termo não retorne resultados).
+   - Adicionado o botão **🔍 Ver tema** (`#btn-vf-open-glossary`, atalho **`G`**) no `#vf-feedback-box` (com legenda atualizada em `#vf-keyboard-hint`) e o botão compacto **🔍 Glossário** (`.btn-glossary-from-q`) no cabeçalho de cada questão de `.review-q-card` em `renderExamResultView()`.
+
+3. **Atalhos de riscar/navegar no Simulado e barra de filtro/atalhos ativos no Gabarito Comentado (`index.html`, `app.js`, `style.css`)**
+   - Adicionados atalhos de teclado no **Simulado** (`#view-exam`): **`Shift+A`–`D`** / **`Shift+1`–`4`** para riscar ou restaurar alternativas descartadas (`.btn-eliminate-opt`) e **`M`** para saltar entre questões marcadas para revisar (`🚩`), com legenda atualizada em `.exam-keyboard-hint`.
+   - Adicionado o indicador dinâmico `#result-filter-status` em `applyResultReviewFilter()` (exibindo o filtro combinado ativo, contagem visível e botão rápido **🔄 Mostrar todas**), além de novos atalhos na questão em foco do **Gabarito Comentado** (`#view-exam-result`): **`E`** (abrir/recolher comentário), **`F`** (favoritar/desfavoritar) e **`D`** (copiar dúvida).
+
+---
+
 ## [2026-11-30 (Atualização 19)] — Fidelidade de tempo/referências, Guia de Revisão em Modo Exercício e Gabarito navegável
 
 ### Melhorias implementadas
