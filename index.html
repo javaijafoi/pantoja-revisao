@@ -88,7 +88,7 @@
         </div>
         <div class="vf-header-badges">
           <span class="badge-pill vf-streak-pill" id="vf-streak-badge" hidden>🔥 0 seguidos</span>
-          <button type="button" class="outline secondary btn-xs" id="btn-vf-fast-advance" aria-pressed="false" title="Avançar automaticamente após ~1s ao acertar um cartão V/F (erros continuam parando com a explicação aberta)">⚡ Rápido: OFF</button>
+          <button type="button" class="outline secondary btn-xs" id="btn-vf-fast-advance" aria-pressed="false" title="Avançar automaticamente após ~1s ao acertar um cartão V/F (erros continuam parando com a explicação aberta — atalho A)">⚡ Rápido: OFF</button>
           <button type="button" class="outline secondary btn-xs" id="btn-skip-vf" title="Mover cartão atual para o final da fila (atalho S)">⏭️ Pular</button>
           <button type="button" class="outline secondary btn-xs" id="btn-shuffle-vf" title="Embaralhar fila restante">🔀 Embaralhar</button>
           <span class="badge-pill" id="vf-queue-badge">Fila: 30</span>
@@ -120,7 +120,7 @@
         <span><strong>VERDADEIRO</strong> = Arraste p/ Direita 👉</span>
       </p>
       <p class="keyboard-hint" id="vf-keyboard-hint">
-        ⌨️ Atalhos: <kbd>←</kbd> ou <kbd>F</kbd> = Falso • <kbd>→</kbd> ou <kbd>V</kbd> = Verdadeiro • <kbd>S</kbd> = Pular • <kbd>E</kbd> = Explicação • <kbd>G</kbd> = Glossário • <kbd>B</kbd> = Favoritar • <kbd>D</kbd> = Dúvida • <kbd>U</kbd> = Desfazer • <kbd>Enter</kbd> = Próximo
+        ⌨️ Atalhos: <kbd>←</kbd> ou <kbd>F</kbd> = Falso • <kbd>→</kbd> ou <kbd>V</kbd> = Verdadeiro • <kbd>S</kbd> = Pular • <kbd>A</kbd> = Avanço rápido • <kbd>E</kbd> = Explicação • <kbd>G</kbd> = Glossário • <kbd>B</kbd> = Favoritar • <kbd>D</kbd> = Dúvida • <kbd>U</kbd> = Desfazer • <kbd>Enter</kbd> = Próximo
       </p>
 
       <!-- Native CSS Scroll-Snap Swipe Deck (modern-web-guidance swipe-to-remove pattern) -->
@@ -131,6 +131,9 @@
 
       <!-- Feedback Banner when user answers a card (correct or wrong) -->
       <article id="vf-feedback-box" class="vf-feedback-card" hidden>
+        <div id="vf-autoadvance-bar" class="vf-autoadvance-bar" hidden aria-hidden="true">
+          <span class="vf-autoadvance-fill"></span>
+        </div>
         <header class="feedback-header">
           <strong id="vf-feedback-title">Ops, você errou!</strong>
           <div class="feedback-header-meta">
@@ -261,6 +264,7 @@
             <button type="button" class="btn-sm primary" id="btn-filter-all" data-filter="all">Todas (10)</button>
             <button type="button" class="btn-sm outline secondary" id="btn-filter-wrong" data-filter="wrong">Apenas Erros (0)</button>
             <button type="button" class="btn-sm outline secondary" id="btn-filter-starred" data-filter="starred">⭐ Favoritas (0)</button>
+            <button type="button" class="btn-sm outline secondary" id="btn-filter-flagged" data-filter="flagged" hidden>🚩 Marcadas (0)</button>
           </div>
           <button type="button" class="btn-sm outline secondary" id="btn-toggle-all-explanations">📖 Abrir comentários</button>
           <button type="button" class="btn-sm outline secondary" id="btn-star-wrong-questions" hidden title="Marcar todas as questões erradas desta prova como favoritas/dúvidas">⭐ Favoritar erros</button>
@@ -270,7 +274,7 @@
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
       <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
-        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
+        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>4</kbd> 🚩 Marcadas • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
       </small>
       <div id="result-filter-status" class="result-filter-status" hidden></div>
       <article id="result-filter-empty" class="result-filter-empty" hidden>

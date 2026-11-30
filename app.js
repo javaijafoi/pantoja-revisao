@@ -68,6 +68,7 @@
   if (btnOpenGlossary && dialogGlossary) {
     btnOpenGlossary.addEventListener('click', () => {
       pauseExamForModal();
+      glossaryHighlightedCardId = null;
       renderGlossaryResults();
       if (!dialogGlossary.open) {
         dialogGlossary.showModal();
@@ -685,6 +686,11 @@
       clearTimeout(vfAutoAdvanceTimer);
       vfAutoAdvanceTimer = null;
     }
+    const bar = document.getElementById('vf-autoadvance-bar');
+    if (bar) {
+      bar.hidden = true;
+      bar.querySelector('.vf-autoadvance-fill')?.classList.remove('is-running');
+    }
   }
 
   function updateVfAutoAdvanceButton() {
@@ -724,6 +730,25 @@
     if (scrollToTop) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  function resetTransientStudyState() {
+    clearVfAutoAdvanceTimer();
+    clearExamAutoAdvanceTimer();
+    stopExamTimer();
+    if (examVisibleObserver) {
+      examVisibleObserver.disconnect();
+      examVisibleObserver = null;
+    }
+    activeExamObj = null;
+    examStartedAt = null;
+    examAccumulatedSeconds = 0;
+    examTimerPaused = false;
+    examPausedByDialog = false;
+    examPausedForPrint = false;
+    lastVfUndoSnapshot = null;
+    currentFeedbackCardId = null;
+    currentFeedbackContext = null;
   }
 
   // ==========================================================================
@@ -1600,6 +1625,7 @@
         source: 'cards',
         subject: subjKey,
         query: extractTopicSearchQuery(card.topic),
+        highlightCardId: card.id,
       });
     } else if (action === 'review-history-exam') {
       openHistoryExamResult(subjKey, Number(btn.dataset.historyIndex));
@@ -2503,6 +2529,14 @@
     btnNextCard.focus();
 
     if (vfAutoAdvance && isCorrect) {
+      const autoBar = document.getElementById('vf-autoadvance-bar');
+      const autoFill = autoBar?.querySelector('.vf-autoadvance-fill');
+      if (autoBar && autoFill) {
+        autoFill.classList.remove('is-running');
+        autoBar.hidden = false;
+        void autoFill.offsetWidth;
+        autoFill.classList.add('is-running');
+      }
       vfAutoAdvanceTimer = setTimeout(() => {
         vfAutoAdvanceTimer = null;
         if (document.getElementById('view-flashcards')?.hidden || feedbackBox.hidden) return;
@@ -2716,6 +2750,9 @@
         currentFeedbackCardId = null;
         currentFeedbackContext = null;
         renderCurrentFlashcard();
+      } else if (key === 'a') {
+        e.preventDefault();
+        document.getElementById('btn-vf-fast-advance')?.click();
       } else if (key === 'e') {
         e.preventDefault();
         document.getElementById('btn-toggle-explanation')?.click();
@@ -2732,6 +2769,12 @@
         e.preventDefault();
         document.getElementById('btn-undo-vf')?.click();
       }
+      return;
+    }
+
+    if (key === 'a') {
+      e.preventDefault();
+      document.getElementById('btn-vf-fast-advance')?.click();
       return;
     }
 
@@ -3997,14 +4040,18 @@
     const btnAll = document.getElementById('btn-filter-all');
     const btnWrong = document.getElementById('btn-filter-wrong');
     const btnStarred = document.getElementById('btn-filter-starred');
+    const btnFlagged = document.getElementById('btn-filter-flagged');
     if (!reviewContainer || !btnAll || !btnWrong) return;
 
-    const mode = filterMode === 'wrong' || filterMode === 'starred' ? filterMode : 'all';
+    const mode = filterMode === 'wrong' || filterMode === 'starred' || filterMode === 'flagged' ? filterMode : 'all';
     activeResultFilterMode = mode;
     btnAll.className = mode === 'all' ? 'btn-sm primary' : 'btn-sm outline secondary';
     btnWrong.className = mode === 'wrong' ? 'btn-sm primary' : 'btn-sm outline secondary';
     if (btnStarred) {
       btnStarred.className = mode === 'starred' ? 'btn-sm primary' : 'btn-sm outline secondary';
+    }
+    if (btnFlagged) {
+      btnFlagged.className = mode === 'flagged' ? 'btn-sm primary' : 'btn-sm outline secondary';
     }
 
     const breakdownEl = document.getElementById('result-subject-breakdown');
@@ -4024,6 +4071,8 @@
         matchesMode = !card.classList.contains('is-correct');
       } else if (mode === 'starred') {
         matchesMode = card.dataset.starred === 'true';
+      } else if (mode === 'flagged') {
+        matchesMode = card.dataset.flagged === 'true';
       }
       const isHidden = !(matchesSubject && matchesMode);
       card.hidden = isHidden;
@@ -4046,6 +4095,7 @@
         const parts = [];
         if (mode === 'wrong') parts.push('Apenas Erros');
         else if (mode === 'starred') parts.push('⭐ Favoritas');
+        else if (mode === 'flagged') parts.push('🚩 Marcadas');
         if (activeResultSubjectFilter !== 'all') {
           parts.push(subjects[activeResultSubjectFilter]?.title || activeResultSubjectFilter);
         }
@@ -4113,6 +4163,8 @@
       ? 'Apenas Erros'
       : activeResultFilterMode === 'starred'
       ? '⭐ Favoritas'
+      : activeResultFilterMode === 'flagged'
+      ? '🚩 Marcadas'
       : 'Todas';
     const subjFilterLabel = activeResultSubjectFilter !== 'all'
       ? ` • ${subjects[activeResultSubjectFilter]?.title || activeResultSubjectFilter}`
@@ -4309,6 +4361,8 @@
       ? 'Apenas Erros'
       : activeResultFilterMode === 'starred'
       ? '⭐ Favoritas'
+      : activeResultFilterMode === 'flagged'
+      ? '🚩 Marcadas'
       : 'Todas as questões';
     const subjects = getSubjectsMap();
     const subjectFilterLabel = activeResultSubjectFilter !== 'all'
@@ -4365,7 +4419,7 @@
     `;
   }
 
-  function renderExamResultView({ subjKey, subj, st, examObj, score, passed, userAnswers, wrongQuestions, isHistoryReview = false, historyIndex = null, isErrorDrill = false, isPracticeMode = false, dayNumber = 1, durationSeconds = null, comparisonNote = '', overcameKeys = null }) {
+  function renderExamResultView({ subjKey, subj, st, examObj, score, passed, userAnswers, wrongQuestions, isHistoryReview = false, historyIndex = null, isErrorDrill = false, isPracticeMode = false, dayNumber = 1, durationSeconds = null, comparisonNote = '', overcameKeys = null, flaggedKeys = null }) {
     const letters = ['A', 'B', 'C', 'D'];
     const totalQ = examObj.questions.length;
 
@@ -4691,15 +4745,20 @@
       const qStarKey = getExamQuestionStarKey(q, subjKey, baseExamId, idx);
       const isQStarred = isStarredItem('questions', qStarKey);
       const isOvercame = isRight && overcameKeys instanceof Set && overcameKeys.has(qStarKey);
+      const isFlaggedInExam = flaggedKeys instanceof Set && flaggedKeys.has(qStarKey);
       const overcameBadgeHtml = isOvercame
         ? '<span class="result-overcame-badge">🎯 Erro superado!</span>'
         : '';
+      const flaggedBadgeHtml = isFlaggedInExam
+        ? '<span class="result-flagged-badge">🚩 Marcada na prova</span>'
+        : '';
       card.dataset.starred = isQStarred ? 'true' : 'false';
+      card.dataset.flagged = isFlaggedInExam ? 'true' : 'false';
       card.dataset.subjKey = q._subjKey || subjKey;
 
       card.innerHTML = `
         <div class="review-q-head">
-          <span class="question-num">Questão ${idx + 1}${escapeHtml(formatQuestionSourceSuffix(q, idx, examObj?.title))} • ${isRight ? '✅ Acertou' : '❌ Errou'}${overcameBadgeHtml}</span>
+          <span class="question-num">Questão ${idx + 1}${escapeHtml(formatQuestionSourceSuffix(q, idx, examObj?.title))} • ${isRight ? '✅ Acertou' : '❌ Errou'}${overcameBadgeHtml}${flaggedBadgeHtml}</span>
           <div class="review-q-head-actions">
             <button type="button" class="outline secondary btn-xs btn-glossary-from-q" data-q-index="${idx}" title="Buscar conceitos relacionados no Glossário (atalho G)">
               🔍 Glossário
@@ -4723,6 +4782,14 @@
 
       reviewContainer.appendChild(card);
     });
+
+    const btnFlagged = document.getElementById('btn-filter-flagged');
+    if (btnFlagged) {
+      const flaggedCount = reviewContainer.querySelectorAll('.review-q-card[data-flagged="true"]').length;
+      btnFlagged.textContent = `🚩 Marcadas (${flaggedCount})`;
+      btnFlagged.hidden = flaggedCount === 0;
+      btnFlagged.disabled = flaggedCount === 0;
+    }
 
     applyResultReviewFilter('all');
     updateResultStarredFilterCount();
@@ -4843,6 +4910,12 @@
         e.preventDefault();
         starredBtn.click();
       }
+    } else if (key === '4') {
+      const flaggedBtn = document.getElementById('btn-filter-flagged');
+      if (flaggedBtn && !flaggedBtn.hidden && !flaggedBtn.disabled) {
+        e.preventDefault();
+        flaggedBtn.click();
+      }
     } else if (key === 'c') {
       const toggleExpBtn = document.getElementById('btn-toggle-all-explanations');
       if (toggleExpBtn && !toggleExpBtn.disabled) {
@@ -4929,13 +5002,30 @@
       dayNumber: entry.dayNumber || 1,
       durationSeconds: entry.durationSeconds ?? null,
       comparisonNote,
+      flaggedKeys: new Set(Array.isArray(entry.flaggedQuestionKeys) ? entry.flaggedQuestionKeys : []),
     });
+  }
+
+  function collectActiveExamFlaggedStarKeys() {
+    if (!activeExamObj || !activeSubjectKey) return [];
+    const draftKey = `${activeSubjectKey}:${activeExamObj.id}`;
+    const savedFlags = (appState.examDraftFlags && appState.examDraftFlags[draftKey]) || {};
+    const baseExamId = activeExamObj._sourceExamId || activeExamObj.id;
+    const keys = new Set();
+    (activeExamObj.questions || []).forEach((q, idx) => {
+      const dKey = getExamQuestionDraftKey(q, idx);
+      if (savedFlags[dKey]) {
+        keys.add(getExamQuestionStarKey(q, activeSubjectKey, baseExamId, idx));
+      }
+    });
+    return Array.from(keys);
   }
 
   function gradeAndShowExamResult(userAnswers, durationSeconds = null) {
     const subj = getSubjectsMap()[activeSubjectKey];
     const st = appState.subjects[activeSubjectKey];
     const draftKey = `${activeSubjectKey}:${activeExamObj.id}`;
+    const flaggedQuestionKeys = collectActiveExamFlaggedStarKeys();
     clearExamDraftState(draftKey, true);
     const pendingBefore = collectPendingExamErrorKeySet();
 
@@ -4995,6 +5085,7 @@
       durationSeconds,
       userAnswers: [...userAnswers],
       ...(hasOptionOrders ? { optionOrders } : {}),
+      ...(flaggedQuestionKeys.length > 0 ? { flaggedQuestionKeys } : {}),
       wrongQuestions,
     });
 
@@ -5014,6 +5105,7 @@
       durationSeconds,
       comparisonNote,
       overcameKeys,
+      flaggedKeys: new Set(flaggedQuestionKeys),
     });
   }
 
@@ -5022,6 +5114,7 @@
     const subj = isMixedDrill ? { title: 'Revisão Mista' } : getSubjectsMap()[activeSubjectKey];
     const st = isMixedDrill ? null : appState.subjects[activeSubjectKey];
     const draftKey = `${activeSubjectKey}:${activeExamObj.id}`;
+    const flaggedQuestionKeys = collectActiveExamFlaggedStarKeys();
     clearExamDraftState(draftKey, true);
     const pendingBefore = collectPendingExamErrorKeySet();
 
@@ -5071,6 +5164,7 @@
       dayNumber: appState.dayNumber || 1,
       durationSeconds,
       overcameKeys,
+      flaggedKeys: new Set(flaggedQuestionKeys),
     });
   }
 
@@ -5081,6 +5175,7 @@
       : getSubjectsMap()[activeSubjectKey];
     const st = isMixedPractice ? null : appState.subjects[activeSubjectKey];
     const draftKey = `${activeSubjectKey}:${activeExamObj.id}`;
+    const flaggedQuestionKeys = collectActiveExamFlaggedStarKeys();
     clearExamDraftState(draftKey, true);
     const pendingBefore = collectPendingExamErrorKeySet();
 
@@ -5165,6 +5260,7 @@
       durationSeconds,
       comparisonNote,
       overcameKeys,
+      flaggedKeys: new Set(flaggedQuestionKeys),
     });
   }
 
@@ -5745,8 +5841,7 @@
       examFocusMode = Boolean(appState.examFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
       vfAutoAdvance = Boolean(appState.vfAutoAdvance);
-      clearVfAutoAdvanceTimer();
-      lastVfUndoSnapshot = null;
+      resetTransientStudyState();
       saveState();
       applyTheme(appState.theme || 'light');
       renderDashboard();
@@ -5816,6 +5911,7 @@
   // ==========================================================================
   let glossarySubjectFilter = 'all';
   let glossarySource = 'cards'; // 'cards' | 'exams'
+  let glossaryHighlightedCardId = null;
   let lastGlossaryExportText = '';
   let lastGlossaryMatchedCards = [];
   let lastGlossaryMatchedExams = [];
@@ -5942,10 +6038,11 @@
     return candidates[0].rawWord;
   }
 
-  function openGlossaryWithFilter({ source = 'cards', subject = 'all', query = '' } = {}) {
+  function openGlossaryWithFilter({ source = 'cards', subject = 'all', query = '', highlightCardId = null } = {}) {
     if (!dialogGlossary) return;
     pauseExamForModal();
 
+    glossaryHighlightedCardId = highlightCardId || null;
     glossarySource = source === 'exams' ? 'exams' : 'cards';
     const sourceTabs = document.getElementById('glossary-source-tabs');
     if (sourceTabs) {
@@ -5984,6 +6081,9 @@
 
     if (!dialogGlossary.open) {
       dialogGlossary.showModal();
+    }
+    if (glossaryHighlightedCardId) {
+      document.querySelector('#glossary-results-list .glossary-item.is-target-card')?.scrollIntoView({ block: 'nearest' });
     }
     searchInput?.focus();
   }
@@ -6187,7 +6287,11 @@
       }
     }
 
-    matches.sort((a, b) => Number(b.errCount > 0 && !b.isResolvedErr) - Number(a.errCount > 0 && !a.isResolvedErr) || b.errCount - a.errCount);
+    matches.sort((a, b) =>
+      Number(b.card.id === glossaryHighlightedCardId) - Number(a.card.id === glossaryHighlightedCardId)
+      || Number(b.errCount > 0 && !b.isResolvedErr) - Number(a.errCount > 0 && !a.isResolvedErr)
+      || b.errCount - a.errCount
+    );
     lastGlossaryMatchedCards = matches.map(({ key, subjTitle, card }) => ({ ...card, _subjKey: key, _subjTitle: subjTitle }));
     countEl.textContent = `Exibindo ${matches.length} de ${totalScope} cartões V/F`;
     if (copyBtn) copyBtn.disabled = matches.length === 0;
@@ -6209,6 +6313,7 @@
     listEl.innerHTML = matches
       .map(
         ({ key, subjTitle, card, errCount, isResolvedErr, boxVal, isStarred }) => {
+          const isTargetCard = Boolean(glossaryHighlightedCardId && card.id === glossaryHighlightedCardId);
           const vfRevealHtml = hideAnswers
             ? `<details class="glossary-reveal-details">
                 <summary>👁️ Revelar resposta e explicação</summary>
@@ -6219,10 +6324,11 @@
               </details>`
             : `<p class="muted-text glossary-item-exp">${highlightSearchMatch(card.explanation, query)}</p>`;
           return `
-        <article class="glossary-item">
+        <article class="glossary-item${isTargetCard ? ' is-target-card' : ''}" data-card-id="${escapeHtml(card.id)}">
           <div class="glossary-item-head">
             <span class="card-topic-tag">${highlightSearchMatch(`${subjTitle} • ${card.topic}`, query)}</span>
             <div class="glossary-item-badges">
+              ${isTargetCard ? '<span class="glossary-target-pill">📍 Selecionado</span>' : ''}
               <button type="button" class="outline secondary btn-xs btn-copy-glossary-item" data-item-type="card" data-subj-key="${escapeHtml(key)}" data-card-id="${escapeHtml(card.id)}" title="Copiar cartão V/F para tirar dúvida no WhatsApp">💬</button>
               <button type="button" class="outline secondary btn-xs btn-star-toggle btn-star-glossary${isStarred ? ' is-starred' : ''}" data-star-type="cards" data-star-key="${escapeHtml(card.id)}" aria-pressed="${isStarred ? 'true' : 'false'}" title="Favoritar / Desfavoritar">${isStarred ? '⭐' : '☆'}</button>
               <span class="card-box-tag">Caixa ${boxVal}/2</span>
@@ -6250,6 +6356,7 @@
   }
 
   document.getElementById('glossary-search-input')?.addEventListener('input', () => {
+    glossaryHighlightedCardId = null;
     renderGlossaryResults();
   });
 
@@ -6323,6 +6430,7 @@
   });
 
   document.getElementById('btn-glossary-clear-filters')?.addEventListener('click', () => {
+    glossaryHighlightedCardId = null;
     const searchEl = document.getElementById('glossary-search-input');
     if (searchEl) searchEl.value = '';
     for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers', 'glossary-shuffle-practice']) {
@@ -6342,6 +6450,7 @@
   document.getElementById('glossary-source-tabs')?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-source]');
     if (!btn) return;
+    glossaryHighlightedCardId = null;
     glossarySource = btn.dataset.source;
     for (const b of e.currentTarget.querySelectorAll('button[data-source]')) {
       b.className = b === btn ? 'btn-xs primary' : 'btn-xs outline secondary';
@@ -6352,6 +6461,7 @@
   document.getElementById('glossary-subject-filters')?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-subj]');
     if (!btn) return;
+    glossaryHighlightedCardId = null;
     glossarySubjectFilter = btn.dataset.subj;
     for (const b of e.currentTarget.querySelectorAll('button[data-subj]')) {
       b.className = b === btn ? 'btn-xs primary' : 'btn-xs outline secondary';
@@ -6559,11 +6669,7 @@
         examFocusMode = Boolean(appState.examFocusMode);
         examAutoAdvance = Boolean(appState.examAutoAdvance);
         vfAutoAdvance = Boolean(appState.vfAutoAdvance);
-        clearVfAutoAdvanceTimer();
-        lastVfUndoSnapshot = null;
-        clearExamAutoAdvanceTimer();
-        examPausedByDialog = false;
-        stopExamTimer();
+        resetTransientStudyState();
         saveState();
         applyTheme(appState.theme || 'light');
         renderDashboard();
@@ -6582,15 +6688,11 @@
     () => {
       savePreActionBackup(appState);
       localStorage.removeItem(STORAGE_KEY);
-      lastVfUndoSnapshot = null;
-      clearExamAutoAdvanceTimer();
-      examPausedByDialog = false;
-      stopExamTimer();
+      resetTransientStudyState();
       appState = loadState();
       examFocusMode = Boolean(appState.examFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
       vfAutoAdvance = Boolean(appState.vfAutoAdvance);
-      clearVfAutoAdvanceTimer();
       renderDashboard();
       updateReportTextarea();
       showView('view-dashboard');
@@ -6603,6 +6705,17 @@
     resetAdvanceDayConfirm?.();
     resetAllConfirm?.();
     resumeExamAfterModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const dashView = document.getElementById('view-dashboard');
+    if (!dashView || dashView.hidden) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    e.preventDefault();
+    document.getElementById('btn-open-glossary')?.click();
   });
 
   // Boot

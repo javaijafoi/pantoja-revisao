@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 22)] — Estabilidade de estado, barra/atalho no Avanço Rápido V/F e revisão de questões marcadas no Gabarito
+
+### Melhorias implementadas
+1. **Estabilidade ao importar/restaurar/zerar save e destaque direto do card no Glossário (`app.js`, `style.css`)**
+   - Criada a função `resetTransientStudyState()` e aplicada antes de retornar ao painel em `importSaveFromText()`, `resetRestoreBackupConfirm` e `resetAllConfirm`, impedindo que `showView()` grave o cronômetro de uma prova anterior sobre o estado recém-carregado/zerado ou tente retomar a prova antiga ao fechar o modal.
+   - Atualizada `openGlossaryWithFilter()` para receber `highlightCardId` ao inspecionar uma pílula do **🃏 Mapa dos 30 Cards V/F**, priorizando e destacando o cartão clicado em `renderGlossaryResults()` com `.is-target-card`, selo `📍 Selecionado` e rolagem automática até o item dentro de `#glossary-results-list`.
+
+2. **Barra visual + atalho `A` para o Avanço Rápido V/F e atalho `/` para o Glossário (`index.html`, `app.js`, `style.css`)**
+   - Adicionada a barra de contagem regressiva `#vf-autoadvance-bar` (`.vf-autoadvance-fill.is-running`, 950ms) no topo de `#vf-feedback-box` quando **⚡ Rápido: ON** dispara após um acerto, sendo ocultada imediatamente por `clearVfAutoAdvanceTimer()` se a aluna interagir com qualquer ação.
+   - Adicionado o atalho de teclado **`A`** em `#view-flashcards` (tanto na pergunta quanto no feedback) para alternar `⚡ Rápido: OFF / ON` sem usar o mouse, além do atalho **`/`** no Painel (`#view-dashboard`) para abrir o **🔍 Glossário** instantaneamente.
+
+3. **Preservação e filtro de questões marcadas (`🚩 Marcada na prova`) no Gabarito Comentado (`index.html`, `app.js`, `style.css`)**
+   - Criada `collectActiveExamFlaggedStarKeys()` para capturar, antes de `clearExamDraftState()`, quais questões estavam sinalizadas com `🚩 Revisar depois` ao entregar simulados oficiais, treinos de erros ou treinos livres (persistindo `flaggedQuestionKeys` também em `st.examHistory`).
+   - Adicionados o selo **🚩 Marcada na prova** (`.result-flagged-badge`) nos cartões do **Gabarito Comentado** (`renderExamResultView()` e `openHistoryExamResult()`) e o filtro dinâmico **🚩 Marcadas (N)** (`#btn-filter-flagged`, atalho **`4`**), integrado ao Raio-X por frente, cópia das visíveis e impressão.
+
+---
+
 ## [2026-11-30 (Atualização 21)] — Estabilidade ao trocar de prova, Avanço Rápido V/F e Mapa dos 30 Cards no Painel
 
 ### Melhorias implementadas
