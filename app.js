@@ -428,8 +428,11 @@
   let activeResultReviewContext = null;
   let activeResultFilterMode = 'all'; // 'all' | 'wrong' | 'starred'
   let activeResultSubjectFilter = 'all'; // 'all' | 'quimica' | 'biologia' | 'fisica'
+  let activeResultCurrentIndex = 0;
+  let resultVisibleObserver = null;
   let reportPreviewMode = 'report'; // 'report' | 'guide'
   let studyGuideScope = 'all'; // 'all' | 'errors' | 'starred'
+  let studyGuideHideAnswers = false;
 
   function isStarredItem(type, key) {
     return Boolean(key && appState.starredItems?.[type]?.[key]);
@@ -489,6 +492,7 @@
         }
       }
       updateResultStarredFilterCount();
+      updateStarWrongQuestionsBtn();
       if (!isStarred && activeResultFilterMode === 'starred') {
         applyResultReviewFilter('starred');
       }
@@ -681,6 +685,10 @@
         persistExamDraftTimer();
       }
       stopExamTimer();
+    }
+    if (viewId !== 'view-exam-result' && resultVisibleObserver) {
+      resultVisibleObserver.disconnect();
+      resultVisibleObserver = null;
     }
     const views = ['view-dashboard', 'view-flashcards', 'view-exam', 'view-exam-result'];
     for (const id of views) {
@@ -923,6 +931,7 @@
             _subjTitle: subj.title,
             _rawErrorKey: rawKey,
             _practiceKey: practiceKey,
+            _sourceNumber: idx + 1,
             _sourceExamTitle: `${subj.title} • ${ex.title}`,
             _priority: priority,
           };
@@ -984,6 +993,7 @@
               _subjTitle: subj.title,
               _rawErrorKey: rawKey,
               _practiceKey: starKey,
+              _sourceNumber: idx + 1,
               _sourceExamTitle: `${subj.title} • ${ex.title}`,
             });
           }
@@ -2271,6 +2281,7 @@
       vfCompletedToday: Boolean(cardSt.vfCompletedToday),
       wasResolvedVf: Boolean(cardSt.resolvedVfErrors && cardSt.resolvedVfErrors[currentCardId]),
       statsSnapshot: {
+        startedAt: vfSessionStats.startedAt,
         answered: vfSessionStats.answered,
         correct: vfSessionStats.correct,
         wrong: vfSessionStats.wrong,
@@ -2484,6 +2495,7 @@
     }
     if (snap.statsSnapshot) {
       vfSessionStats = {
+        startedAt: snap.statsSnapshot.startedAt ?? vfSessionStats.startedAt ?? Date.now(),
         answered: snap.statsSnapshot.answered,
         correct: snap.statsSnapshot.correct,
         wrong: snap.statsSnapshot.wrong,
@@ -3724,6 +3736,91 @@
     toggleBtn.textContent = anyClosed ? '📖 Abrir comentários' : '🙈 Recolher comentários';
   }
 
+  function setCurrentResultPill(qIndex) {
+    const numIdx = Number(qIndex);
+    if (!Number.isNaN(numIdx) && numIdx >= 0) {
+      activeResultCurrentIndex = numIdx;
+    }
+    const resultNav = document.getElementById('result-question-nav');
+    if (!resultNav) return;
+    for (const pill of resultNav.querySelectorAll('.exam-nav-pill')) {
+      const isCurrent = pill.dataset.qIndex === String(activeResultCurrentIndex);
+      pill.classList.toggle('is-current', isCurrent);
+      if (isCurrent) {
+        pill.setAttribute('aria-current', 'location');
+      } else {
+        pill.removeAttribute('aria-current');
+      }
+    }
+  }
+
+  function setupResultVisibilityObserver() {
+    if (resultVisibleObserver) {
+      resultVisibleObserver.disconnect();
+      resultVisibleObserver = null;
+    }
+    const reviewContainer = document.getElementById('result-review-container');
+    if (!reviewContainer || typeof IntersectionObserver === 'undefined') return;
+
+    resultVisibleObserver = new IntersectionObserver(
+      (entries) => {
+        let bestEntry = null;
+        for (const entry of entries) {
+          if (entry.isIntersecting && !entry.target.hidden && (!bestEntry || entry.intersectionRatio > bestEntry.intersectionRatio)) {
+            bestEntry = entry;
+          }
+        }
+        if (bestEntry) {
+          setCurrentResultPill(bestEntry.target.dataset.qIndex);
+        }
+      },
+      { rootMargin: '-25% 0px -50% 0px', threshold: [0.1, 0.4, 0.7] }
+    );
+
+    for (const card of reviewContainer.querySelectorAll('.review-q-card:not([hidden])')) {
+      resultVisibleObserver.observe(card);
+    }
+  }
+
+  function navigateResultToStep(delta) {
+    const reviewContainer = document.getElementById('result-review-container');
+    if (!reviewContainer) return;
+    const visibleCards = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden])'));
+    if (visibleCards.length === 0) return;
+
+    const currentPos = visibleCards.findIndex((c) => Number(c.dataset.qIndex) === activeResultCurrentIndex);
+    const nextPos = currentPos === -1
+      ? (delta >= 0 ? 0 : visibleCards.length - 1)
+      : Math.max(0, Math.min(visibleCards.length - 1, currentPos + delta));
+    const targetCard = visibleCards[nextPos];
+    if (!targetCard) return;
+    setCurrentResultPill(targetCard.dataset.qIndex);
+    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function updateStarWrongQuestionsBtn() {
+    const btn = document.getElementById('btn-star-wrong-questions');
+    const reviewContainer = document.getElementById('result-review-container');
+    if (!btn || !reviewContainer) return;
+    const unstarredWrong = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong'))
+      .filter((card) => card.dataset.starred !== 'true');
+    btn.hidden = unstarredWrong.length === 0;
+    if (unstarredWrong.length > 0) {
+      btn.textContent = `⭐ Favoritar ${unstarredWrong.length} erro(s)`;
+    }
+  }
+
+  function formatQuestionSourceSuffix(q, idx, fallbackHeaderTitle = '') {
+    const parts = [];
+    if (q?._sourceExamTitle && q._sourceExamTitle !== fallbackHeaderTitle) {
+      parts.push(q._sourceExamTitle);
+    }
+    if (q?._sourceNumber && Number(q._sourceNumber) !== idx + 1) {
+      parts.push(`orig. Q${q._sourceNumber}`);
+    }
+    return parts.length > 0 ? ` (${parts.join(' • ')})` : '';
+  }
+
   function updateResultStarredFilterCount() {
     const reviewContainer = document.getElementById('result-review-container');
     const btnStarred = document.getElementById('btn-filter-starred');
@@ -3782,6 +3879,14 @@
     if (emptyEl) {
       emptyEl.hidden = visibleCount > 0;
     }
+    const firstVisibleCard = reviewContainer.querySelector('.review-q-card:not([hidden])');
+    const currentCard = reviewContainer.querySelector(`.review-q-card[data-q-index="${activeResultCurrentIndex}"]`);
+    if (currentCard && !currentCard.hidden) {
+      setCurrentResultPill(activeResultCurrentIndex);
+    } else if (firstVisibleCard) {
+      setCurrentResultPill(firstVisibleCard.dataset.qIndex);
+    }
+    setupResultVisibilityObserver();
     updateToggleAllExplanationsBtn();
   }
 
@@ -3842,7 +3947,7 @@
       const isRight = hasUserAnswers
         ? userAns === q.correct
         : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
-      lines.push(`*Q${idx + 1}${q._sourceExamTitle ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
+      lines.push(`*Q${idx + 1}${formatQuestionSourceSuffix(q, idx, examObj?.title)}:* ${q.text}`);
       if (hasUserAnswers && q.options?.[userAns] !== undefined) {
         if (isRight) {
           lines.push(`✅ Marquei e acertei: ${letters[userAns]}) ${q.options[userAns]}`);
@@ -3879,9 +3984,9 @@
     const letters = ['A', 'B', 'C', 'D'];
     const lines = [];
     const headerTitle = examObj?.title || q._sourceExamTitle || 'Revisão';
-    const showSourceInline = q._sourceExamTitle && q._sourceExamTitle !== headerTitle;
+    const sourceSuffix = formatQuestionSourceSuffix(q, idx, headerTitle);
     lines.push(`❓ *DÚVIDA DE PROVA — ${subj.title.toUpperCase()} (${headerTitle})*`);
-    lines.push(`*Q${idx + 1}${showSourceInline ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
+    lines.push(`*Q${idx + 1}${sourceSuffix}:* ${q.text}`);
     if (hasUserAnswers && q.options?.[userAns] !== undefined) {
       if (userAns === q.correct) {
         lines.push(`✅ Marquei e acertei: ${letters[userAns]}) ${q.options[userAns]} (fiquei com dúvida)`);
@@ -3912,7 +4017,7 @@
         : !(wrongById.has(q.id) || wrongByNum.has(idx + 1));
       if (isRight) return;
 
-      lines.push(`*Q${idx + 1}${q._sourceExamTitle ? ` (${q._sourceExamTitle})` : ''}:* ${q.text}`);
+      lines.push(`*Q${idx + 1}${formatQuestionSourceSuffix(q, idx, examObj?.title)}:* ${q.text}`);
       if (hasUserAnswers && q.options[userAns] !== undefined) {
         lines.push(`❌ Marquei: ${letters[userAns]}) ${q.options[userAns]}`);
       }
@@ -4047,7 +4152,7 @@
           : '';
         return `
           <div class="print-guide-item">
-            <p><strong>Questão ${idx + 1}${q._sourceExamTitle ? ` (${escapeHtml(q._sourceExamTitle)})` : ''} • ${isRight ? '✅ Acertou' : '❌ Errou'}</strong></p>
+            <p><strong>Questão ${idx + 1}${escapeHtml(formatQuestionSourceSuffix(q, idx, examObj?.title))} • ${isRight ? '✅ Acertou' : '❌ Errou'}</strong></p>
             <p>${escapeHtml(q.text)}</p>
             ${optsHtml}
             <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
@@ -4156,11 +4261,12 @@
       btnRetake.className = examObj.id === 'mixed-general-practice' || examObj.id === 'subject-practice' ? 'outline secondary' : 'primary';
       btnRetake.textContent = '🔁 Refazer este treino';
       btnRetake.addEventListener('click', () => {
-        if (examObj.id === 'mixed-general-practice' || examObj.id === 'subject-practice') {
+        const practiceKeys = examObj.questions.map((q) => q._practiceKey).filter(Boolean);
+        if (practiceKeys.length === examObj.questions.length && practiceKeys.length > 0) {
           if (!appState.examDraftOrders || typeof appState.examDraftOrders !== 'object') {
             appState.examDraftOrders = {};
           }
-          appState.examDraftOrders[`${subjKey}:${examObj.id}`] = examObj.questions.map((q) => q._practiceKey).filter(Boolean);
+          appState.examDraftOrders[`${subjKey}:${examObj.id}`] = practiceKeys;
           saveState();
         }
         renderExamView({
@@ -4224,6 +4330,7 @@
           _subjTitle: q._subjTitle || subj.title,
           _rawErrorKey: rawKey,
           _practiceKey: q._practiceKey || `${targetSubjKey}:${rawKey}`,
+          _sourceNumber: q._sourceNumber || (idx + 1),
           _sourceExamTitle: q._sourceExamTitle || (subjKey === 'mixed' ? undefined : examObj.title),
         });
       }
@@ -4283,6 +4390,7 @@
     const btnAll = document.getElementById('btn-filter-all');
     const btnWrong = document.getElementById('btn-filter-wrong');
     activeResultSubjectFilter = 'all';
+    activeResultCurrentIndex = 0;
     if (btnAll && btnWrong) {
       btnAll.textContent = `Todas (${totalQ})`;
       btnWrong.textContent = `Apenas Erros (${wrongCount})`;
@@ -4399,7 +4507,7 @@
 
       card.innerHTML = `
         <div class="review-q-head">
-          <span class="question-num">Questão ${idx + 1}${q._sourceExamTitle ? ` • ${escapeHtml(q._sourceExamTitle)}` : ''} • ${isRight ? '✅ Acertou' : '❌ Errou'}${overcameBadgeHtml}</span>
+          <span class="question-num">Questão ${idx + 1}${escapeHtml(formatQuestionSourceSuffix(q, idx, examObj?.title))} • ${isRight ? '✅ Acertou' : '❌ Errou'}${overcameBadgeHtml}</span>
           <div class="review-q-head-actions">
             <button type="button" class="outline secondary btn-xs btn-star-toggle btn-star-q${isQStarred ? ' is-starred' : ''}" data-star-key="${escapeHtml(qStarKey)}" aria-pressed="${isQStarred ? 'true' : 'false'}" title="Marcar ou desmarcar esta questão como favorita/dúvida">
               ${isQStarred ? '⭐ Favorita' : '☆ Favoritar'}
@@ -4423,9 +4531,33 @@
 
     applyResultReviewFilter('all');
     updateResultStarredFilterCount();
+    updateStarWrongQuestionsBtn();
     updateToggleAllExplanationsBtn();
     showView('view-exam-result');
   }
+
+  document.getElementById('btn-star-wrong-questions')?.addEventListener('click', () => {
+    const reviewContainer = document.getElementById('result-review-container');
+    if (!reviewContainer) return;
+    const unstarredWrongCards = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong'))
+      .filter((card) => card.dataset.starred !== 'true');
+    if (unstarredWrongCards.length === 0) return;
+    let added = 0;
+    for (const card of unstarredWrongCards) {
+      const starBtn = card.querySelector('.btn-star-q');
+      const starKey = starBtn?.dataset.starKey;
+      if (!starKey || isStarredItem('questions', starKey)) continue;
+      toggleStarItem('questions', starKey);
+      card.dataset.starred = 'true';
+      applyStarButtonVisual(starBtn, true, false);
+      added++;
+    }
+    updateResultStarredFilterCount();
+    updateStarWrongQuestionsBtn();
+    if (added > 0) {
+      showToast(`⭐ ${added} erro(s) marcado(s) como favorita(s) para revisar!`);
+    }
+  });
 
   document.getElementById('result-question-nav')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.exam-nav-pill');
@@ -4438,6 +4570,7 @@
       activeResultSubjectFilter = 'all';
       applyResultReviewFilter('all');
     }
+    setCurrentResultPill(qIdx);
     targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
@@ -4450,6 +4583,7 @@
       const card = starBtn.closest('.review-q-card');
       if (card) card.dataset.starred = isStarred ? 'true' : 'false';
       updateResultStarredFilterCount();
+      updateStarWrongQuestionsBtn();
       if (!isStarred && document.getElementById('btn-filter-starred')?.classList.contains('primary')) {
         applyResultReviewFilter('starred');
       }
@@ -4506,6 +4640,18 @@
         e.preventDefault();
         toggleExpBtn.click();
       }
+    } else if (key === 'p') {
+      const printBtn = document.getElementById('btn-print-exam-result');
+      if (printBtn && !printBtn.disabled) {
+        e.preventDefault();
+        printBtn.click();
+      }
+    } else if (e.key === '[' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      navigateResultToStep(-1);
+    } else if (e.key === ']' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      navigateResultToStep(1);
     }
   });
 
@@ -4958,7 +5104,7 @@
     };
   }
 
-  function buildStudyGuideText(scope = studyGuideScope) {
+  function buildStudyGuideText(scope = studyGuideScope, hideAnswers = studyGuideHideAnswers) {
     const letters = ['A', 'B', 'C', 'D'];
     const {
       subjectSections,
@@ -4967,7 +5113,27 @@
       alreadyIncludedStarredCount,
     } = collectStudyGuideData(scope);
     const { label, emptyMsg } = getStudyGuideScopeMeta(scope);
+    const modeSuffix = hideAnswers ? ' • Modo exercício (sem gabarito)' : '';
     const sections = [];
+
+    const formatVfText = (c, prefixLabel) => {
+      if (hideAnswers) {
+        return `• ${prefixLabel} ( ) V  ( ) F — ${c.statement}`;
+      }
+      return `• ${prefixLabel} (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`;
+    };
+
+    const formatExamText = (q, prefixLabel) => {
+      if (hideAnswers) {
+        const opts = Array.isArray(q.options)
+          ? q.options.map((optText, optIdx) => `  [ ] ${letters[optIdx]}) ${optText}`).join('\n')
+          : '';
+        return opts ? `• ${prefixLabel} ${q.text}\n${opts}` : `• ${prefixLabel} ${q.text}`;
+      }
+      const ansLetter = letters[q.correct] || '?';
+      const ansText = q.options?.[q.correct] || '';
+      return `• ${prefixLabel} ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`;
+    };
 
     for (const sec of subjectSections) {
       const block = [`🔹 *${sec.title.toUpperCase()}*`];
@@ -4975,16 +5141,14 @@
         block.push(`_Flashcards V/F pendentes (${sec.pendingVf.length}):_`);
         sec.pendingVf.forEach((c) => {
           const starMark = c._isStarred ? ' ⭐' : '';
-          block.push(`• [${c.topic}]${starMark} (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`);
+          block.push(formatVfText(c, `[${c.topic}]${starMark}`));
         });
       }
       if (sec.pendingExam.length > 0) {
         block.push(`_Questões de Prova pendentes (${sec.pendingExam.length}):_`);
         sec.pendingExam.forEach((q) => {
-          const ansLetter = letters[q.correct] || '?';
-          const ansText = q.options?.[q.correct] || '';
           const starMark = q._isStarred ? ' ⭐' : '';
-          block.push(`• (${q._sourceExamTitle || 'Prova'})${starMark} ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`);
+          block.push(formatExamText(q, `(${q._sourceExamTitle || 'Prova'})${starMark}`));
         });
       }
       sections.push(block.join('\n'));
@@ -4996,12 +5160,10 @@
         : `⭐ *FAVORITAS / DÚVIDAS (${extraStarredCards.length + extraStarredQuestions.length})*`;
       const starBlock = [heading];
       extraStarredCards.forEach((c) => {
-        starBlock.push(`• [${c._subjTitle} • ${c.topic}] (${c.answer ? 'V' : 'F'}) ${c.statement}\n  💡 ${c.explanation}`);
+        starBlock.push(formatVfText(c, `[${c._subjTitle} • ${c.topic}]`));
       });
       extraStarredQuestions.forEach((q) => {
-        const ansLetter = letters[q.correct] || '?';
-        const ansText = q.options?.[q.correct] || '';
-        starBlock.push(`• (${q._sourceExamTitle || q._subjTitle}) ${q.text}\n  ✅ Gabarito: ${ansLetter}) ${ansText}\n  💡 ${q.explanation}`);
+        starBlock.push(formatExamText(q, `(${q._sourceExamTitle || q._subjTitle})`));
       });
       sections.push(starBlock.join('\n'));
     } else if (scope === 'all' && alreadyIncludedStarredCount > 0) {
@@ -5009,18 +5171,18 @@
     }
 
     if (sections.length === 0) {
-      return `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*\n📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}\n\n${emptyMsg}`;
+      return `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*\n📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}${modeSuffix}\n\n${emptyMsg}`;
     }
 
     return [
       `📖 *GUIA DE REVISÃO — PANTOJA (8º ANO)*`,
-      `📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}`,
+      `📅 Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)}) • ${label}${modeSuffix}`,
       '',
       ...sections.flatMap((s) => [s, '']),
     ].join('\n').trim();
   }
 
-  function buildStudyGuidePrintHtml(scope = studyGuideScope) {
+  function buildStudyGuidePrintHtml(scope = studyGuideScope, hideAnswers = studyGuideHideAnswers) {
     const letters = ['A', 'B', 'C', 'D'];
     const {
       subjectSections,
@@ -5029,55 +5191,64 @@
       alreadyIncludedStarredCount,
     } = collectStudyGuideData(scope);
     const { label, emptyMsg } = getStudyGuideScopeMeta(scope);
+    const modeSuffix = hideAnswers ? ' • Modo exercício (sem gabarito)' : '';
     const sectionBlocks = [];
+
+    const renderVfPrintItem = (c, headerPrefix) => {
+      const ansTag = hideAnswers ? '(   ) V   (   ) F' : `(${c.answer ? 'V' : 'F'})`;
+      const expHtml = hideAnswers ? '' : `<p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>`;
+      return `
+        <div class="print-guide-item">
+          <p><strong>${headerPrefix} ${ansTag}</strong> ${escapeHtml(c.statement)}</p>
+          ${expHtml}
+        </div>
+      `;
+    };
+
+    const renderExamPrintItem = (q, headerPrefix) => {
+      if (hideAnswers) {
+        const optsHtml = Array.isArray(q.options)
+          ? `<ul class="print-guide-opts">${q.options.map((optText, optIdx) => `<li>☐ ${letters[optIdx]}) ${escapeHtml(optText)}</li>`).join('')}</ul>`
+          : '';
+        return `
+          <div class="print-guide-item">
+            <p><strong>${headerPrefix}</strong> ${escapeHtml(q.text)}</p>
+            ${optsHtml}
+          </div>
+        `;
+      }
+      const ansLetter = letters[q.correct] || '?';
+      const ansText = q.options?.[q.correct] || '';
+      return `
+        <div class="print-guide-item">
+          <p><strong>${headerPrefix}</strong> ${escapeHtml(q.text)}</p>
+          <p><strong>Gabarito: ${ansLetter})</strong> ${escapeHtml(ansText)}</p>
+          <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
+        </div>
+      `;
+    };
 
     for (const sec of subjectSections) {
       const vfHtml = sec.pendingVf.length > 0
         ? `<h3>Flashcards V/F pendentes (${sec.pendingVf.length})</h3>
-           ${sec.pendingVf.map((c) => `
-             <div class="print-guide-item">
-               <p><strong>[${escapeHtml(c.topic)}]${c._isStarred ? ' ⭐' : ''} (${c.answer ? 'V' : 'F'})</strong> ${escapeHtml(c.statement)}</p>
-               <p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>
-             </div>
-           `).join('')}`
+           ${sec.pendingVf.map((c) => renderVfPrintItem(c, `[${escapeHtml(c.topic)}]${c._isStarred ? ' ⭐' : ''}`)).join('')}`
         : '';
 
       const examHtml = sec.pendingExam.length > 0
         ? `<h3>Questões de Prova pendentes (${sec.pendingExam.length})</h3>
-           ${sec.pendingExam.map((q) => {
-             const ansLetter = letters[q.correct] || '?';
-             const ansText = q.options?.[q.correct] || '';
-             return `
-               <div class="print-guide-item">
-                 <p><strong>(${escapeHtml(q._sourceExamTitle || 'Prova')})${q._isStarred ? ' ⭐' : ''}</strong> ${escapeHtml(q.text)}</p>
-                 <p><strong>Gabarito: ${ansLetter})</strong> ${escapeHtml(ansText)}</p>
-                 <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
-               </div>
-             `;
-           }).join('')}`
+           ${sec.pendingExam.map((q) => renderExamPrintItem(q, `(${escapeHtml(q._sourceExamTitle || 'Prova')})${q._isStarred ? ' ⭐' : ''}`)).join('')}`
         : '';
 
       sectionBlocks.push(`<section class="print-guide-section"><h2>${escapeHtml(sec.title)}</h2>${vfHtml}${examHtml}</section>`);
     }
 
     if (extraStarredCards.length > 0 || extraStarredQuestions.length > 0) {
-      const starCardsHtml = extraStarredCards.map((c) => `
-        <div class="print-guide-item">
-          <p><strong>[${escapeHtml(c._subjTitle)} • ${escapeHtml(c.topic)}] (${c.answer ? 'V' : 'F'})</strong> ${escapeHtml(c.statement)}</p>
-          <p class="print-guide-exp">💡 ${escapeHtml(c.explanation)}</p>
-        </div>
-      `).join('');
-      const starQuestionsHtml = extraStarredQuestions.map((q) => {
-        const ansLetter = letters[q.correct] || '?';
-        const ansText = q.options?.[q.correct] || '';
-        return `
-          <div class="print-guide-item">
-            <p><strong>(${escapeHtml(q._sourceExamTitle || q._subjTitle)})</strong> ${escapeHtml(q.text)}</p>
-            <p><strong>Gabarito: ${ansLetter})</strong> ${escapeHtml(ansText)}</p>
-            <p class="print-guide-exp">💡 ${escapeHtml(q.explanation)}</p>
-          </div>
-        `;
-      }).join('');
+      const starCardsHtml = extraStarredCards
+        .map((c) => renderVfPrintItem(c, `[${escapeHtml(c._subjTitle)} • ${escapeHtml(c.topic)}]`))
+        .join('');
+      const starQuestionsHtml = extraStarredQuestions
+        .map((q) => renderExamPrintItem(q, `(${escapeHtml(q._sourceExamTitle || q._subjTitle)})`))
+        .join('');
       const heading = scope === 'all' && alreadyIncludedStarredCount > 0
         ? `⭐ Outras Favoritas / Dúvidas (${extraStarredCards.length + extraStarredQuestions.length})`
         : `⭐ Favoritas / Dúvidas (${extraStarredCards.length + extraStarredQuestions.length})`;
@@ -5095,7 +5266,7 @@
     return `
       <header class="print-guide-header">
         <h1>📖 Guia de Revisão — Pantoja (8º Ano)</h1>
-        <p>Dia ${escapeHtml(appState.dayNumber || 1)} (${escapeHtml(formatDateBR(appState.currentDay))}) • ${escapeHtml(label)}</p>
+        <p>Dia ${escapeHtml(appState.dayNumber || 1)} (${escapeHtml(formatDateBR(appState.currentDay))}) • ${escapeHtml(label)}${escapeHtml(modeSuffix)}</p>
       </header>
       ${sectionBlocks.length > 0 ? sectionBlocks.join('') : `<p>${escapeHtml(emptyMsg)}</p>`}
     `;
@@ -5112,6 +5283,7 @@
     const labelEl = document.getElementById('report-textarea-label');
     const tabsEl = document.getElementById('report-preview-tabs');
     const scopeBarEl = document.getElementById('report-guide-scope-bar');
+    const hideGuideCb = document.getElementById('report-guide-hide-answers');
     if (tabsEl) {
       for (const btn of tabsEl.querySelectorAll('button[data-preview]')) {
         btn.className = btn.dataset.preview === reportPreviewMode ? 'btn-xs primary' : 'btn-xs outline secondary';
@@ -5123,15 +5295,19 @@
         btn.className = btn.dataset.scope === studyGuideScope ? 'btn-xs primary' : 'btn-xs outline secondary';
       }
     }
+    if (hideGuideCb) {
+      hideGuideCb.checked = studyGuideHideAnswers;
+    }
     if (labelEl) {
       const { label } = getStudyGuideScopeMeta(studyGuideScope);
+      const modeHint = studyGuideHideAnswers ? ' • Modo exercício' : ', sem JSON';
       labelEl.textContent = reportPreviewMode === 'guide'
-        ? `Guia de Revisão (${label}, sem JSON):`
+        ? `Guia de Revisão (${label}${modeHint}):`
         : 'Resumo para WhatsApp + JSON de Save:';
     }
     if (ta) {
       ta.value = reportPreviewMode === 'guide'
-        ? buildStudyGuideText(studyGuideScope)
+        ? buildStudyGuideText(studyGuideScope, studyGuideHideAnswers)
         : generateReportAndSaveText();
     }
     updateRestoreBackupButton();
@@ -5149,6 +5325,11 @@
     if (!btn) return;
     const nextScope = btn.dataset.scope;
     studyGuideScope = nextScope === 'errors' || nextScope === 'starred' ? nextScope : 'all';
+    updateReportTextarea();
+  });
+
+  document.getElementById('report-guide-hide-answers')?.addEventListener('change', (e) => {
+    studyGuideHideAnswers = Boolean(e.target.checked);
     updateReportTextarea();
   });
 
@@ -5249,13 +5430,14 @@
   });
 
   document.getElementById('btn-download-study-guide')?.addEventListener('click', () => {
-    const guideText = buildStudyGuideText(studyGuideScope);
+    const guideText = buildStudyGuideText(studyGuideScope, studyGuideHideAnswers);
     const scopeSuffix = studyGuideScope === 'all' ? '' : `-${studyGuideScope}`;
+    const modeSuffix = studyGuideHideAnswers ? '-exercicio' : '';
     const blob = new Blob([guideText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pantoja-guia-revisao${scopeSuffix}-dia-${appState.dayNumber || 1}-${appState.currentDay}.txt`;
+    a.download = `pantoja-guia-revisao${scopeSuffix}${modeSuffix}-dia-${appState.dayNumber || 1}-${appState.currentDay}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -5266,7 +5448,7 @@
   document.getElementById('btn-print-study-guide')?.addEventListener('click', () => {
     const printArea = document.getElementById('print-study-guide-area');
     if (!printArea) return;
-    printArea.innerHTML = buildStudyGuidePrintHtml(studyGuideScope);
+    printArea.innerHTML = buildStudyGuidePrintHtml(studyGuideScope, studyGuideHideAnswers);
     if (examPausedByDialog) {
       examPausedForPrint = true;
     }
@@ -5541,12 +5723,13 @@
       }
 
       matches.sort((a, b) => Number(b.wasWrong && !b.isResolved) - Number(a.wasWrong && !a.isResolved) || Number(b.wasWrong) - Number(a.wasWrong));
-      lastGlossaryMatchedExams = matches.map(({ subjKey, subjTitle, examTitle, rawKey, starKey, question }) => ({
+      lastGlossaryMatchedExams = matches.map(({ subjKey, subjTitle, examTitle, qNumber, rawKey, starKey, question }) => ({
         ...question,
         _subjKey: subjKey,
         _subjTitle: subjTitle,
         _rawErrorKey: rawKey,
         _practiceKey: starKey,
+        _sourceNumber: qNumber,
         _sourceExamTitle: `${subjTitle} • ${examTitle}`,
       }));
       countEl.textContent = `Exibindo ${matches.length} de ${totalAttempted} questões de provas já feitas`;

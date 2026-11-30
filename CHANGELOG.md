@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 19)] — Fidelidade de tempo/referências, Guia de Revisão em Modo Exercício e Gabarito navegável
+
+### Melhorias implementadas
+1. **Fidelidade de estado no Desfazer V/F, Refazer Treinos e referência original de questões (`app.js`)**
+   - Preservado `vfSessionStats.startedAt` no snapshot e na restauração do botão **↩️ Desfazer** (`#btn-undo-vf` em `handleFlashcardAnswer()`), garantindo que a duração da sessão (`⏱️ MM:SS`) não desapareça no resumo final após desfazer um cartão.
+   - Generalizada a preservação de `appState.examDraftOrders` no botão **🔁 Refazer este treino** de `renderExamResultView()` para todos os treinos baseados em `_practiceKey` (incluindo *⭐ Questões Favoritas* e *Treino pelo Glossário*).
+   - Propagado `_sourceNumber` em `collectCompletedExamPoolBySubject()`, `collectStarredQuestions()`, `renderGlossaryResults()` e `wrongQuestionsForPractice`, além de criado o helper `formatQuestionSourceSuffix()` para exibir a numeração original (`orig. QN`) no Gabarito Comentado, impressão e cópias de dúvida para o WhatsApp.
+
+2. **🙈 Modo Exercício (sem gabarito) no Guia de Revisão para estudo ativo e impressão (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o toggle **🙈 Modo exercício (sem gabarito)** (`#report-guide-hide-answers`) em `#report-guide-scope-bar` dentro do modal `#dialog-report`.
+   - Atualizadas `buildStudyGuideText()` e `buildStudyGuidePrintHtml()` (além de `updateReportTextarea()` e `#btn-download-study-guide`) para ocultar gabaritos e explicações quando o modo exercício estiver ativo, gerando cartões V/F com `( ) V  ( ) F` e alternativas com `[ ]` / `☐` prontos para resolver antes de conferir.
+
+3. **Navegação ativa no Gabarito Comentado e favoritar erros em lote (`index.html`, `app.js`, `style.css`)**
+   - Adicionado destaque da questão em foco (`.is-current` com `aria-current="location"`) nas pílulas de `#result-question-nav` via `setCurrentResultPill()` e `setupResultVisibilityObserver()` (com desconexão automática em `showView()`), além de novos atalhos de teclado no Gabarito Comentado: `[` / `←` e `]` / `→` para navegar entre as questões visíveis (`navigateResultToStep()`) e `P` para imprimir o gabarito.
+   - Adicionado o botão dinâmico **⭐ Favoritar N erro(s)** (`#btn-star-wrong-questions` + `updateStarWrongQuestionsBtn()`) no cabeçalho do Gabarito Comentado para marcar de uma vez todas as questões erradas ainda não favoritadas da tentativa.
+
+---
+
 ## [2026-11-29 (Atualização 18)] — Treino Livre por frente, backup automático de segurança, tempo/cópia no V/F e atalhos no Gabarito
 
 ### Melhorias implementadas

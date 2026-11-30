@@ -259,13 +259,14 @@
             <button type="button" class="btn-sm outline secondary" id="btn-filter-starred" data-filter="starred">⭐ Favoritas (0)</button>
           </div>
           <button type="button" class="btn-sm outline secondary" id="btn-toggle-all-explanations">📖 Abrir comentários</button>
+          <button type="button" class="btn-sm outline secondary" id="btn-star-wrong-questions" hidden title="Marcar todas as questões erradas desta prova como favoritas/dúvidas">⭐ Favoritar erros</button>
           <button type="button" class="btn-sm outline secondary" id="btn-copy-visible-result" title="Copiar as questões visíveis pelo filtro atual">📋 Copiar visíveis</button>
           <button type="button" class="btn-sm outline secondary" id="btn-print-exam-result" title="Imprimir ou salvar em PDF o gabarito comentado visível">🖨️ Imprimir Gabarito</button>
         </div>
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
       <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
-        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Abrir/recolher comentários
+        ⌨️ Atalhos: <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>C</kbd> Abrir/recolher comentários • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
       </small>
       <article id="result-filter-empty" class="result-filter-empty" hidden>
         <p class="muted-text">Nenhuma questão corresponde à combinação de filtros ativa.</p>
@@ -299,6 +300,10 @@
         <button type="button" class="btn-xs primary" data-scope="all">Tudo (Erros + ⭐)</button>
         <button type="button" class="btn-xs outline secondary" data-scope="errors">⚠️ Só Erros</button>
         <button type="button" class="btn-xs outline secondary" data-scope="starred">⭐ Só Favoritas</button>
+        <label class="glossary-error-toggle report-guide-hide-toggle" title="Ocultar respostas e comentários para imprimir ou revisar como lista de exercícios">
+          <input type="checkbox" id="report-guide-hide-answers">
+          <span>🙈 Modo exercício (sem gabarito)</span>
+        </label>
       </div>
 
       <label for="report-textarea"><strong id="report-textarea-label">Resumo para WhatsApp + JSON de Save:</strong></label>

@@ -1524,13 +1524,18 @@ dialog::backdrop {
 
 .report-guide-scope-bar {
   display: flex;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
   flex-wrap: wrap;
   margin-bottom: 0.65rem;
 }
 
 .report-guide-scope-bar button {
   margin-bottom: 0;
+}
+
+.report-guide-hide-toggle {
+  margin-left: auto;
 }
 
 .dialog-btn-grid {
