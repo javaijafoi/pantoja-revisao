@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-29 (Atualização 16)] — Baixa real de erros em provas oficiais, filtro clicável por frente no Raio-X e ações rápidas no V/F e Glossário
+
+### Melhorias implementadas
+1. **Baixa real de erros em provas oficiais, sincronização do cronômetro ao voltar e impressão com Raio-X (`app.js`, `style.css`)**
+   - Atualizada `gradeAndShowExamResult()` para marcar `st.resolvedExamErrors[qKey] = true` quando a aluna acerta uma questão em prova oficial, dando baixa efetiva de pendências herdadas de tentativas anteriores no Painel, no Guia de Revisão e no Glossário.
+   - Corrigida a ordem no listener de `#btn-back-from-exam` (`showView('view-dashboard')` antes de `renderDashboard()`), garantindo que `persistExamDraftTimer()` salve o tempo decorrido antes de atualizar os botões de rascunho no Painel.
+   - Adicionado o resumo de **Raio-X por frente** (`.print-guide-breakdown`) e o filtro de frente ativo no cabeçalho gerado por `buildExamResultPrintHtml()` ao imprimir ou salvar o Gabarito Comentado em PDF.
+
+2. **Filtro interativo por frente no Raio-X do Gabarito Misto e atalho `N` no Simulado (`index.html`, `app.js`, `style.css`)**
+   - Transformados os chips de `#result-subject-breakdown` em botões clicáveis (`activeResultSubjectFilter` em `applyResultReviewFilter()`) para filtrar questões de **Química**, **Biologia** ou **Física** em conjunto com os filtros *Todas*, *Apenas Erros* e *⭐ Favoritas* (com suporte na impressão e limpeza automática ao saltar via `#result-question-nav`).
+   - Adicionado o atalho de teclado **`N`** no Simulado (`#view-exam`) para saltar diretamente para a próxima questão em branco (`#exam-jump-unanswered`), com legenda atualizada em `.exam-keyboard-hint`.
+
+3. **Cópia rápida de dúvida (`💬`) no Glossário e favoritar (`☆ / ⭐` e `B`) direto no card V/F (`app.js`, `style.css`)**
+   - Adicionado o botão compacto **💬** (`.btn-copy-glossary-item`) em cada cartão V/F e questão de prova listada em `renderGlossaryResults()`, copiando a dúvida formatada para o WhatsApp em 1 clique via `buildSingleVfCardWhatsAppText()` / `buildSingleQuestionWhatsAppText()`.
+   - Adicionado o botão **☆ / ⭐** (`.btn-star-vf-card`) no cabeçalho da face frontal do cartão V/F em `renderCurrentFlashcard()` (com suporte ao atalho **`B`** também antes de responder), sincronizado em tempo real via `syncVisibleStarButtons()` (que também re-aplica o filtro `⭐ Favoritas` no Gabarito quando um item é desfavoritado).
+
+---
+
 ## [2026-11-29 (Atualização 15)] — Raio-X por frente no gabarito misto, Guia de Revisão sem duplicação e ações diretas no Painel
 
 ### Melhorias implementadas

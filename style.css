@@ -1169,6 +1169,11 @@ button.is-confirming {
   margin-bottom: 0;
 }
 
+.btn-star-vf-card,
+.btn-copy-glossary-item {
+  margin-bottom: 0;
+}
+
 .btn-star-toggle.is-starred {
   border-color: var(--vf-box1-color);
   background: rgba(245, 158, 11, 0.18);
@@ -1804,10 +1809,24 @@ dialog::backdrop {
 .result-subject-chip {
   font-size: 0.8rem;
   font-weight: 700;
-  padding: 0.2rem 0.65rem;
+  padding: 0.22rem 0.68rem;
   border-radius: 999px;
   border: 1px solid var(--pico-muted-border-color);
   background: var(--pico-card-sectioning-background-color);
+  color: inherit;
+  margin-bottom: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.result-subject-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.result-subject-chip.is-active {
+  box-shadow: 0 0 0 2px var(--pico-primary);
+  border-color: var(--pico-primary);
 }
 
 .result-subject-chip.is-passed {
@@ -1866,6 +1885,13 @@ dialog::backdrop {
     margin: 0;
     font-size: 0.9rem;
     color: #4b5563;
+  }
+
+  .print-guide-breakdown {
+    margin-top: 0.35rem !important;
+    font-size: 0.84rem !important;
+    font-weight: 700;
+    color: #312e81 !important;
   }
 
   .print-guide-section {
