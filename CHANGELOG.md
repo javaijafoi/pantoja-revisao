@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 24)] — Estabilidade V/F e Gabarito, Auto-teste interativo em Provas no Glossário e Guia de Revisão por Frente
+
+### Melhorias implementadas
+1. **Estabilidade na fila V/F, observador do Gabarito e marcadores no mapa de navegação (`app.js`, `style.css`)**
+   - Bloqueado e desabilitado o botão **🔀 Embaralhar** (`#btn-shuffle-vf`) enquanto `#vf-feedback-box` estiver visível (em `showCardFeedback()` e no handler de clique com `clearVfAutoAdvanceTimer()`), evitando embaralhar a fila durante a leitura da explicação ou conflitar com **⚡ Rápido: ON**.
+   - Ajustada a ordem em `renderExamResultView()` para chamar `showView('view-exam-result')` antes de `applyResultReviewFilter('all')`, garantindo que `setupResultVisibilityObserver()` inicialize sobre os cartões já visíveis no DOM.
+   - Adicionados marcadores visuais de questões **🚩 Marcadas na prova** (`.is-flagged`) e **⭐ Favoritadas** (`.is-starred` com badge `★`) nas pílulas de `#result-question-nav`, mantidos sincronizados em tempo real via `syncVisibleStarButtons()`, `#btn-star-wrong-questions` e cliques individuais.
+
+2. **Auto-teste interativo com alternativas (`A`–`D`) em `📝 Provas já feitas` no Glossário (`app.js`, `style.css`)**
+   - Atualizada `renderGlossaryResults()` para exibir as 4 alternativas (`A`–`D`) como botões clicáveis (`.glossary-quiz-options` / `.glossary-quiz-opt`) quando **🙈 Auto-teste** está ativo na aba **📝 Provas já feitas**.
+   - Ao escolher uma alternativa, o botão selecionado recebe destaque imediato (`.is-chosen-correct` ou `.is-chosen-wrong` + `.is-revealed-correct` na opção correta) e o bloco de gabarito e comentário (`.glossary-reveal-details`) abre automaticamente com `#btn-glossary-toggle-reveals` sincronizado (limpando as marcações temporárias ao clicar em **🙈 Ocultar todos**).
+
+3. **Filtro por frente no `📖 Guia de Revisão` (`index.html`, `app.js`, `style.css`)**
+   - Adicionada a barra de filtro por frente (`#report-guide-subject-bar`: **Todas**, **Química**, **Biologia**, **Física**) na aba **📖 Guia de Revisão** do modal `#dialog-report`.
+   - Integrada a seleção de frente (`studyGuideSubject`) a `collectStudyGuideData()`, `getStudyGuideScopeMeta()`, `buildStudyGuideText()`, `buildStudyGuidePrintHtml()`, pré-visualização em `updateReportTextarea()`, cópia, download `.txt` (com sufixo da frente no nome do arquivo) e impressão/PDF.
+
+---
+
 ## [2026-11-30 (Atualização 23)] — Integração Painel/V/F ↔ Glossário, Auto-teste em lote com atalhos e clareza no Gabarito/Simulado
 
 ### Melhorias implementadas
