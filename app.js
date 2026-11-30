@@ -1277,6 +1277,9 @@
                         <p><strong>Afirmação (${c.answer ? 'V' : 'F'}):</strong> ${escapeHtml(c.statement)}</p>
                         <p class="muted-text">${escapeHtml(c.explanation)}</p>
                         <div class="attention-card-actions">
+                          <button type="button" class="outline secondary btn-xs" data-action="inspect-vf-card" data-subject="${key}" data-card-id="${escapeHtml(c.id)}" title="Abrir este cartão no Glossário">
+                            🔍 Glossário
+                          </button>
                           <button type="button" class="outline secondary btn-xs btn-star-toggle${isCardStarred ? ' is-starred' : ''}" data-action="toggle-star-card" data-star-key="${escapeHtml(c.id)}" aria-pressed="${isCardStarred ? 'true' : 'false'}">
                             ${isCardStarred ? '⭐ Favorita' : '☆ Favoritar'}
                           </button>
@@ -1383,6 +1386,9 @@
                         <p><strong>Gabarito:</strong> ${letters[q.correct]}) ${escapeHtml(q.options?.[q.correct] || '')}</p>
                         <p class="muted-text">${escapeHtml(q.explanation)}</p>
                         <div class="attention-card-actions">
+                          <button type="button" class="outline secondary btn-xs" data-action="inspect-exam-question" data-subject="${key}" data-error-key="${escapeHtml(q._errorKey)}" title="Buscar conceitos relacionados no Glossário">
+                            🔍 Glossário
+                          </button>
                           <button type="button" class="outline secondary btn-xs btn-star-toggle${isQStarred ? ' is-starred' : ''}" data-action="toggle-star-question" data-star-key="${escapeHtml(qStarKey)}" aria-pressed="${isQStarred ? 'true' : 'false'}">
                             ${isQStarred ? '⭐ Favorita' : '☆ Favoritar'}
                           </button>
@@ -1626,6 +1632,16 @@
         subject: subjKey,
         query: extractTopicSearchQuery(card.topic),
         highlightCardId: card.id,
+      });
+    } else if (action === 'inspect-exam-question') {
+      const subj = getSubjectsMap()[subjKey];
+      const st = appState.subjects[subjKey];
+      const q = subj && st ? getPendingExamErrorQuestions(subj, st).find((item) => item._errorKey === btn.dataset.errorKey) : null;
+      if (!subj || !q) return;
+      openGlossaryWithFilter({
+        source: 'cards',
+        subject: subjKey,
+        query: extractQuestionGlossaryQuery(q, subjKey),
       });
     } else if (action === 'review-history-exam') {
       openHistoryExamResult(subjKey, Number(btn.dataset.historyIndex));
@@ -2595,6 +2611,7 @@
       source: 'cards',
       subject: subjKey,
       query: extractTopicSearchQuery(card.topic),
+      highlightCardId: card.id,
     });
   });
 
@@ -2825,6 +2842,21 @@
     }
   }
 
+  function updateExamFocusPositionLabel() {
+    const posEl = document.getElementById('exam-focus-pos');
+    if (!posEl || !activeExamObj) return;
+    const totalQ = activeExamObj.questions.length;
+    const currentQ = activeExamObj.questions[examCurrentIndex];
+    const isCurrentAnswered = Boolean(
+      document.getElementById('exam-form')?.querySelector(`input[name="q_${examCurrentIndex}"]:checked`)
+    );
+    const draftKey = activeSubjectKey ? `${activeSubjectKey}:${activeExamObj.id}` : '';
+    const savedFlags = (draftKey && appState.examDraftFlags && appState.examDraftFlags[draftKey]) || {};
+    const isCurrentFlagged = currentQ ? Boolean(savedFlags[getExamQuestionDraftKey(currentQ, examCurrentIndex)]) : false;
+    const flagSuffix = isCurrentFlagged ? ' • 🚩 Marcada' : '';
+    posEl.textContent = `Questão ${examCurrentIndex + 1} de ${totalQ} • ${isCurrentAnswered ? '✅ Respondida' : '⏳ Em branco'}${flagSuffix}`;
+  }
+
   function applyExamFocusLayout() {
     if (!activeExamObj) return;
     const totalQ = activeExamObj.questions.length;
@@ -2855,16 +2887,10 @@
     }
 
     const pager = document.getElementById('exam-focus-pager');
-    const posEl = document.getElementById('exam-focus-pos');
     const prevBtn = document.getElementById('btn-exam-prev-q');
     const nextBtn = document.getElementById('btn-exam-next-q');
-    const isCurrentAnswered = Boolean(
-      document.getElementById('exam-form')?.querySelector(`input[name="q_${examCurrentIndex}"]:checked`)
-    );
     if (pager) pager.hidden = !examFocusMode || totalQ <= 1;
-    if (posEl) {
-      posEl.textContent = `Questão ${examCurrentIndex + 1} de ${totalQ} • ${isCurrentAnswered ? '✅ Respondida' : '⏳ Em branco'}`;
-    }
+    updateExamFocusPositionLabel();
     if (prevBtn) prevBtn.disabled = examCurrentIndex <= 0;
     if (nextBtn) nextBtn.disabled = examCurrentIndex >= totalQ - 1;
 
@@ -3482,11 +3508,7 @@
       if (incMsg) incMsg.hidden = true;
     }
     if (examFocusMode) {
-      const posEl = document.getElementById('exam-focus-pos');
-      const isCurrentAnswered = Boolean(form?.querySelector(`input[name="q_${examCurrentIndex}"]:checked`));
-      if (posEl) {
-        posEl.textContent = `Questão ${examCurrentIndex + 1} de ${total} • ${isCurrentAnswered ? '✅ Respondida' : '⏳ Em branco'}`;
-      }
+      updateExamFocusPositionLabel();
     }
   }
 
@@ -4447,6 +4469,22 @@
     } else if (compEl) {
       compEl.textContent = '';
       compEl.hidden = true;
+    }
+
+    const overcameCount = !isHistoryReview && overcameKeys instanceof Set ? overcameKeys.size : 0;
+    let overcameEl = document.getElementById('result-overcame-summary');
+    if (overcameCount > 0) {
+      if (!overcameEl) {
+        overcameEl = document.createElement('p');
+        overcameEl.id = 'result-overcame-summary';
+        overcameEl.className = 'result-overcame-summary';
+        (compEl || statusMsg).insertAdjacentElement('afterend', overcameEl);
+      }
+      overcameEl.textContent = `🎯 Você superou ${overcameCount} pendência(s) nesta tentativa!`;
+      overcameEl.hidden = false;
+    } else if (overcameEl) {
+      overcameEl.textContent = '';
+      overcameEl.hidden = true;
     }
 
     ctaContainer.innerHTML = '';
@@ -5649,6 +5687,12 @@
         ? `Guia de Revisão (${label}${modeHint}):`
         : 'Resumo para WhatsApp + JSON de Save:';
     }
+    const copyGuideBtn = document.getElementById('btn-copy-study-guide');
+    if (copyGuideBtn) {
+      copyGuideBtn.textContent = studyGuideHideAnswers
+        ? '📖 Copiar Exercícios (sem gabarito)'
+        : '📖 Copiar Guia (sem JSON)';
+    }
     if (ta) {
       ta.value = reportPreviewMode === 'guide'
         ? buildStudyGuideText(studyGuideScope, studyGuideHideAnswers)
@@ -5768,9 +5812,10 @@
   document.getElementById('btn-copy-study-guide')?.addEventListener('click', async () => {
     const guideText = buildStudyGuideText();
     const copied = await copyTextToClipboard(guideText);
-    showToast(copied
-      ? '📖 Guia de Revisão (sem JSON) copiado! Pronto para estudar ou imprimir.'
-      : '⚠️ Não foi possível copiar automaticamente.');
+    const successMsg = studyGuideHideAnswers
+      ? '📖 Lista de exercícios (sem gabarito) copiada! Pronta para treinar ou imprimir.'
+      : '📖 Guia de Revisão (sem JSON) copiado! Pronto para estudar ou imprimir.';
+    showToast(copied ? successMsg : '⚠️ Não foi possível copiar automaticamente.');
   });
 
   document.getElementById('btn-download-study-guide')?.addEventListener('click', () => {
@@ -6088,6 +6133,19 @@
     searchInput?.focus();
   }
 
+  function updateGlossaryRevealAllBtn() {
+    const toggleBtn = document.getElementById('btn-glossary-toggle-reveals');
+    const listEl = document.getElementById('glossary-results-list');
+    if (!toggleBtn || !listEl) return;
+    const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+    const detailsList = Array.from(listEl.querySelectorAll('.glossary-reveal-details'));
+    toggleBtn.hidden = !hideAnswers || detailsList.length === 0;
+    if (!toggleBtn.hidden) {
+      const anyClosed = detailsList.some((d) => !d.open);
+      toggleBtn.textContent = anyClosed ? '👁️ Revelar todos' : '🙈 Ocultar todos';
+    }
+  }
+
   function renderGlossaryResults() {
     const listEl = document.getElementById('glossary-results-list');
     const countEl = document.getElementById('glossary-count-label');
@@ -6211,11 +6269,13 @@
 
       if (totalAttempted === 0) {
         listEl.innerHTML = '<p class="muted-text">As questões de prova aparecem aqui automaticamente depois que você concluir sua primeira prova (sem dar spoiler das próximas!).</p>';
+        updateGlossaryRevealAllBtn();
         return;
       }
 
       if (matches.length === 0) {
         listEl.innerHTML = '<p class="muted-text">Nenhuma questão encontrada para esse filtro.</p>';
+        updateGlossaryRevealAllBtn();
         return;
       }
 
@@ -6255,6 +6315,7 @@
           `;
         })
         .join('');
+      updateGlossaryRevealAllBtn();
       return;
     }
 
@@ -6307,6 +6368,7 @@
 
     if (matches.length === 0) {
       listEl.innerHTML = '<p class="muted-text">Nenhum conceito encontrado para esse filtro.</p>';
+      updateGlossaryRevealAllBtn();
       return;
     }
 
@@ -6353,6 +6415,7 @@
         }
       )
       .join('');
+    updateGlossaryRevealAllBtn();
   }
 
   document.getElementById('glossary-search-input')?.addEventListener('input', () => {
@@ -6378,6 +6441,24 @@
 
   document.getElementById('glossary-shuffle-practice')?.addEventListener('change', () => {
     renderGlossaryResults();
+  });
+
+  document.getElementById('glossary-results-list')?.addEventListener('toggle', (e) => {
+    if (e.target.classList?.contains('glossary-reveal-details')) {
+      updateGlossaryRevealAllBtn();
+    }
+  }, true);
+
+  document.getElementById('btn-glossary-toggle-reveals')?.addEventListener('click', () => {
+    const listEl = document.getElementById('glossary-results-list');
+    if (!listEl) return;
+    const detailsList = Array.from(listEl.querySelectorAll('.glossary-reveal-details'));
+    if (detailsList.length === 0) return;
+    const shouldOpen = detailsList.some((d) => !d.open);
+    for (const d of detailsList) {
+      d.open = shouldOpen;
+    }
+    updateGlossaryRevealAllBtn();
   });
 
   document.getElementById('glossary-results-list')?.addEventListener('click', async (e) => {
@@ -6547,6 +6628,7 @@
     const shouldShuffle = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     const cardsToPractice = [...lastGlossaryMatchedCards];
     if (shouldShuffle) shuffleArrayInPlace(cardsToPractice);
+    examPausedByDialog = false;
     if (dialogGlossary?.open) {
       dialogGlossary.close();
     }
@@ -6562,6 +6644,7 @@
     const shouldShuffle = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     const questionsToPractice = [...lastGlossaryMatchedExams];
     if (shouldShuffle) shuffleArrayInPlace(questionsToPractice);
+    examPausedByDialog = false;
     if (dialogGlossary?.open) {
       dialogGlossary.close();
     }
@@ -6708,12 +6791,41 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const activeEl = document.activeElement;
+    const tag = activeEl?.tagName;
+    const isTextField = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && activeEl.type !== 'checkbox' && activeEl.type !== 'radio');
+
+    if (dialogGlossary?.open) {
+      if (isTextField) return;
+      const key = e.key.toLowerCase();
+      if (e.key === '/') {
+        e.preventDefault();
+        const searchInput = document.getElementById('glossary-search-input');
+        searchInput?.focus();
+        searchInput?.select();
+      } else if (key === '1') {
+        e.preventDefault();
+        document.querySelector('#glossary-source-tabs button[data-source="cards"]')?.click();
+      } else if (key === '2') {
+        e.preventDefault();
+        document.querySelector('#glossary-source-tabs button[data-source="exams"]')?.click();
+      } else if (key === 'h') {
+        const hideCb = document.getElementById('glossary-hide-answers');
+        if (hideCb) {
+          e.preventDefault();
+          hideCb.checked = !hideCb.checked;
+          hideCb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      return;
+    }
+
+    if (e.key !== '/') return;
     if (document.querySelector('dialog[open]')) return;
     const dashView = document.getElementById('view-dashboard');
     if (!dashView || dashView.hidden) return;
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (isTextField) return;
     e.preventDefault();
     document.getElementById('btn-open-glossary')?.click();
   });

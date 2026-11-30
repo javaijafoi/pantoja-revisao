@@ -385,6 +385,9 @@
         <button type="button" class="btn-xs primary" data-source="cards">🃏 Cartões V/F</button>
         <button type="button" class="btn-xs outline secondary" data-source="exams">📝 Provas já feitas</button>
       </div>
+      <small class="keyboard-hint glossary-keyboard-hint">
+        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Cartões V/F • <kbd>2</kbd> Provas feitas • <kbd>H</kbd> Auto-teste • <kbd>Esc</kbd> Fechar
+      </small>
 
       <input type="search" id="glossary-search-input" placeholder="Buscar tema, palavra ou macete (ex: xilema, Kepler, barômetro)..." aria-label="Buscar conceitos nos cartões V/F e provas feitas">
 
@@ -425,6 +428,7 @@
           <button type="button" class="outline secondary btn-xs" id="btn-glossary-clear-filters" hidden>🧹 Limpar filtros</button>
           <button type="button" class="outline primary btn-xs" id="btn-glossary-practice-vf" hidden>🎯 Treinar estes cards (0)</button>
           <button type="button" class="outline primary btn-xs" id="btn-glossary-practice-exams" hidden>🧠 Treinar estas questões (0)</button>
+          <button type="button" class="outline secondary btn-xs" id="btn-glossary-toggle-reveals" hidden title="Revelar ou ocultar todas as respostas da lista filtrada no modo Auto-teste">👁️ Revelar todos</button>
           <button type="button" class="outline secondary btn-xs" id="btn-print-glossary" title="Imprimir ou salvar em PDF os itens filtrados (respeita o modo Auto-teste)">🖨️ Imprimir lista</button>
           <button type="button" class="outline secondary btn-xs" id="btn-copy-glossary">📋 Copiar lista</button>
         </div>

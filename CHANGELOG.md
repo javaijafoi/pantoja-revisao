@@ -4,6 +4,25 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-11-30 (Atualização 23)] — Integração Painel/V/F ↔ Glossário, Auto-teste em lote com atalhos e clareza no Gabarito/Simulado
+
+### Melhorias implementadas
+1. **Integração direta ao Glossário no Painel/Feedback V/F e blindagem de cronômetro (`app.js`)**
+   - Atualizado o botão **🔍 Ver tema** (`#btn-vf-open-glossary`) no feedback dos flashcards V/F para passar `highlightCardId: card.id` a `openGlossaryWithFilter()`, destacando com `📍 Selecionado` e rolando até o cartão recém-respondido.
+   - Adicionado o botão **🔍 Glossário** dentro dos acordeões **🎯 Pontos de atenção V/F** (`inspect-vf-card`) e **🧠 Pendências de Prova** (`inspect-exam-question`) no Painel (`renderDashboard()`), permitindo abrir o cartão V/F destacado ou buscar o tema da questão pendente diretamente no `#dialog-glossary`.
+   - Zerado `examPausedByDialog = false` antes de fechar `#dialog-glossary` em `#btn-glossary-practice-vf` e `#btn-glossary-practice-exams`, impedindo que `resumeExamAfterModal()` reative o cronômetro de um simulado anterior ao iniciar um treino personalizado pelo Glossário.
+
+2. **Auto-teste em lote (`👁️ Revelar todos`) e atalhos de teclado no Glossário (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o botão dinâmico **👁️ Revelar todos** / **🙈 Ocultar todos** (`#btn-glossary-toggle-reveals` + `updateGlossaryRevealAllBtn()`) na barra de ações do `#dialog-glossary` quando **🙈 Auto-teste** está ativo, mantendo-se sincronizado mesmo ao abrir ou recolher cartões individuais (listener `toggle` em captura em `#glossary-results-list`).
+   - Adicionados atalhos de teclado dentro do `#dialog-glossary` (com legenda `.glossary-keyboard-hint`): **`/`** foca e seleciona a busca; fora de campos de texto, **`1`** seleciona *Cartões V/F*, **`2`** seleciona *Provas já feitas* e **`H`** alterna *🙈 Auto-teste*.
+
+3. **Destaque de superação no Gabarito, status `🚩 Marcada` no Simulado `1 por vez` e rótulo contextual no Guia (`app.js`, `style.css`)**
+   - Adicionado o resumo de superação `#result-overcame-summary` (`.result-overcame-summary`) no topo do **Gabarito Comentado** (`renderExamResultView()`) celebrando quantas pendências anteriores foram vencidas na tentativa atual (`🎯 Você superou X pendência(s) nesta tentativa!`).
+   - Extraído o helper `updateExamFocusPositionLabel()` compartilhado entre `applyExamFocusLayout()` e `updateExamNavAndProgress()`, passando a exibir **`• 🚩 Marcada`** no paginador `#exam-focus-pos` do modo **🎯 1 por vez** sempre que a questão em foco estiver sinalizada para revisão.
+   - Atualizado dinamicamente o rótulo de `#btn-copy-study-guide` em `updateReportTextarea()` (e seu toast de confirmação) para diferenciar **📖 Copiar Exercícios (sem gabarito)** quando **🙈 Modo exercício** estiver ativo de **📖 Copiar Guia (sem JSON)**.
+
+---
+
 ## [2026-11-30 (Atualização 22)] — Estabilidade de estado, barra/atalho no Avanço Rápido V/F e revisão de questões marcadas no Gabarito
 
 ### Melhorias implementadas

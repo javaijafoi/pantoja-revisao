@@ -1692,7 +1692,11 @@ dialog::backdrop {
   display: flex;
   gap: 0.45rem;
   flex-wrap: wrap;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.45rem;
+}
+
+.glossary-keyboard-hint {
+  margin: 0 0 0.6rem;
 }
 
 .glossary-source-tabs button {
@@ -1912,6 +1916,13 @@ dialog::backdrop {
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--pico-primary);
+}
+
+.result-overcame-summary {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--vf-true-color);
 }
 
 .result-subject-breakdown {
