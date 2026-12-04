@@ -850,6 +850,7 @@
     for (const k of Object.keys(vfMapOnlyPendingBySubj)) {
       vfMapOnlyPendingBySubj[k] = false;
     }
+    openDashboardAccordions.clear();
   }
 
   // ==========================================================================
@@ -1264,10 +1265,17 @@
   }
 
   const vfMapOnlyPendingBySubj = { quimica: false, biologia: false, fisica: false };
+  const openDashboardAccordions = new Set();
 
   function renderDashboard() {
     const subjects = getSubjectsMap();
     const container = document.getElementById('subject-cards-container');
+    for (const acc of container?.querySelectorAll('details.exam-history-details[data-accordion-id]') || []) {
+      const accId = acc.dataset.accordionId;
+      if (!accId) continue;
+      if (acc.open) openDashboardAccordions.add(accId);
+      else openDashboardAccordions.delete(accId);
+    }
     const dateLabel = document.getElementById('today-date-label');
     if (dateLabel) {
       dateLabel.textContent = `Dia ${appState.dayNumber || 1} (${formatDateBR(appState.currentDay)})`;
@@ -1362,7 +1370,7 @@
         });
       const attentionHtml = topAttentionCards.length > 0
         ? `
-          <details class="exam-history-details">
+          <details class="exam-history-details" data-accordion-id="${key}:attention">
             <summary>🎯 Pontos de atenção V/F (${topAttentionCards.length})</summary>
             <ul class="exam-history-list">
               ${topAttentionCards
@@ -1437,7 +1445,7 @@
         ? `<button type="button" class="outline secondary btn-xs vf-map-filter-btn${onlyPendingMapActive ? ' is-active' : ''}" data-action="toggle-vf-map-filter" data-subject="${key}" aria-pressed="${onlyPendingMapActive ? 'true' : 'false'}" title="Destacar apenas cartões que ainda faltam dominar ou têm erro pendente">⚠️ Só pendentes (${vfPendingOrErrCount})</button>`
         : '';
       const vfMapHtml = `
-        <details class="exam-history-details">
+        <details class="exam-history-details" data-accordion-id="${key}:vf-map">
           <summary>🃏 Mapa dos ${totalCards} Cards V/F (C0: ${vfBox0Count} • C1: ${vfBox1Count} • ✅ ${vfBox2Count})</summary>
           <div class="vf-map-legend">
             <span>⬜ Caixa 0 (${vfBox0Count})</span>
@@ -1469,7 +1477,7 @@
       const completedExamsCount = subj.exams.filter((ex) => bestByExamId.has(ex.id)).length;
       const passedExamsCount = subj.exams.filter((ex) => (bestByExamId.get(ex.id)?.score ?? -1) >= 8).length;
       const examMapHtml = `
-        <details class="exam-history-details">
+        <details class="exam-history-details" data-accordion-id="${key}:exam-map">
           <summary>📚 Mapa das ${subj.exams.length} Provas (${completedExamsCount}/${subj.exams.length} feitas${completedExamsCount > 0 ? ` • ${passedExamsCount} c/ meta ✅` : ''})</summary>
           <div class="exam-map-grid">
             ${subj.exams
@@ -1493,7 +1501,7 @@
       const letters = ['A', 'B', 'C', 'D'];
       const examPendingHtml = pendingExamErrorsCount > 0
         ? `
-          <details class="exam-history-details">
+          <details class="exam-history-details" data-accordion-id="${key}:exam-pending">
             <summary>🧠 Pendências de Prova (${pendingExamErrorsCount})</summary>
             <ul class="exam-history-list">
               ${pendingExamErrors
@@ -1539,7 +1547,7 @@
         .reverse();
       const historyHtml = historyList.length > 0
         ? `
-          <details class="exam-history-details">
+          <details class="exam-history-details" data-accordion-id="${key}:history">
             <summary>📜 Histórico de provas (${historyList.length})</summary>
             <ul class="exam-history-list">
               ${historyList
@@ -1747,6 +1755,11 @@
       `;
 
       container.appendChild(cardEl);
+      for (const acc of cardEl.querySelectorAll('details.exam-history-details[data-accordion-id]')) {
+        if (openDashboardAccordions.has(acc.dataset.accordionId)) {
+          acc.open = true;
+        }
+      }
     }
   }
 
@@ -2631,7 +2644,7 @@
         // Still needs 1 more hit: place it in the second half of the queue so it doesn't repeat immediately
         const insertAt = Math.max(1, Math.floor(queue.length * 0.6));
         queue.splice(insertAt, 0, currentCardId);
-      } else if (isErrorMode || (isCustomMode && (cardSt.cardErrorsTotal?.[currentCardId] || 0) > 0)) {
+      } else if (isErrorMode || ((cardSt.cardErrorsTotal?.[currentCardId] || 0) > 0 && (isCustomMode || (cardSt.cardErrorsToday?.[currentCardId] || 0) === 0))) {
         if (!cardSt.resolvedVfErrors || typeof cardSt.resolvedVfErrors !== 'object') {
           cardSt.resolvedVfErrors = {};
         }
@@ -4092,6 +4105,24 @@
       return;
     }
 
+    if (e.key === 'Enter' && activeEl?.type === 'radio') {
+      e.preventDefault();
+      if (examFocusMode && examCurrentIndex + 1 < activeExamObj.questions.length) {
+        clearExamAutoAdvanceTimer();
+        navigateExamToIndex(examCurrentIndex + 1, true);
+      }
+      return;
+    }
+
+    if (key === 'v') {
+      const focusBtn = document.getElementById('btn-toggle-exam-focus');
+      if (focusBtn && !focusBtn.disabled) {
+        e.preventDefault();
+        focusBtn.click();
+      }
+      return;
+    }
+
     if (key === 'p') {
       e.preventDefault();
       document.getElementById('btn-toggle-exam-timer')?.click();
@@ -4152,12 +4183,20 @@
 
     const draftKey = activeSubjectKey ? `${activeSubjectKey}:${activeExamObj.id}` : '';
     const savedFlags = (draftKey && appState.examDraftFlags && appState.examDraftFlags[draftKey]) || {};
-    const flaggedCount = activeExamObj.questions.filter((q, idx) => Boolean(savedFlags[getExamQuestionDraftKey(q, idx)])).length;
+    const flaggedNumbers = [];
+    activeExamObj.questions.forEach((q, idx) => {
+      if (savedFlags[getExamQuestionDraftKey(q, idx)]) {
+        flaggedNumbers.push(`Q${idx + 1}`);
+      }
+    });
+    const flaggedCount = flaggedNumbers.length;
     const btnSubmit = document.getElementById('btn-submit-exam');
     if (flaggedCount > 0 && btnSubmit && btnSubmit.dataset.confirmPending !== 'true') {
+      const flaggedListLabel = flaggedNumbers.join(', ');
       btnSubmit.dataset.confirmPending = 'true';
-      btnSubmit.textContent = `⚠️ Há ${flaggedCount} marcada(s) p/ revisar — Clique de novo para entregar`;
+      btnSubmit.textContent = `⚠️ Marcada(s): ${flaggedListLabel} — Clique de novo para entregar`;
       btnSubmit.classList.add('is-confirming');
+      showToast(`🚩 Você marcou ${flaggedListLabel} para revisar. Clique novamente para entregar mesmo assim.`);
       if (submitConfirmTimer) clearTimeout(submitConfirmTimer);
       submitConfirmTimer = setTimeout(resetSubmitExamConfirm, 5000);
       return;
@@ -5178,7 +5217,7 @@
       card.dataset.flagged = isFlaggedInExam ? 'true' : 'false';
       card.dataset.subjKey = q._subjKey || subjKey;
       card.dataset.searchText = normalizeSearchText(
-        `${q._subjTitle || subj?.title || ''} ${q._sourceExamTitle || examObj?.title || ''} ${q.text} ${(q.options || []).join(' ')} ${q.explanation || ''}`
+        `questao ${idx + 1} q${idx + 1} ${q._sourceNumber ? `q${q._sourceNumber}` : ''} ${q._subjTitle || subj?.title || ''} ${q._sourceExamTitle || examObj?.title || ''} ${q.text} ${(q.options || []).join(' ')} ${q.explanation || ''}`
       );
 
       card.innerHTML = `
@@ -6723,6 +6762,13 @@
               if (!haystack.includes(query)) return;
             }
 
+            const displayQuestion = hideAnswers && Array.isArray(q.options) && q.options.length > 1
+              ? applyQuestionOptionOrder(
+                  q,
+                  shuffleArrayInPlace(Array.from({ length: q.options.length }, (_, optIdx) => optIdx))
+                )
+              : q;
+
             matches.push({
               subjKey: key,
               subjTitle: subj.title,
@@ -6732,7 +6778,7 @@
               rawKey: qKey,
               starKey,
               isStarred,
-              question: q,
+              question: displayQuestion,
               wasWrong,
               isResolved,
             });
@@ -6979,8 +7025,17 @@
     renderGlossaryResults();
   });
 
-  document.getElementById('glossary-shuffle-practice')?.addEventListener('change', () => {
-    renderGlossaryResults();
+  document.getElementById('glossary-shuffle-practice')?.addEventListener('change', (e) => {
+    const clearFiltersBtn = document.getElementById('btn-glossary-clear-filters');
+    if (clearFiltersBtn) {
+      const query = normalizeSearchText(document.getElementById('glossary-search-input')?.value);
+      const onlyErrors = Boolean(document.getElementById('glossary-only-errors')?.checked);
+      const onlyPending = Boolean(document.getElementById('glossary-only-pending')?.checked);
+      const onlyStarred = Boolean(document.getElementById('glossary-only-starred')?.checked);
+      const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+      const shufflePractice = Boolean(e.target?.checked);
+      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || shufflePractice || glossarySubjectFilter !== 'all');
+    }
   });
 
   document.getElementById('glossary-results-list')?.addEventListener('toggle', (e) => {
@@ -7051,22 +7106,34 @@
       if (copyBtn.dataset.itemType === 'card') {
         const card = subj.cards.find((c) => c.id === copyBtn.dataset.cardId);
         if (!card) return;
+        const itemEl = copyBtn.closest('.glossary-item');
+        const chosenBtn = itemEl?.querySelector('.glossary-vf-opt.is-chosen-wrong, .glossary-vf-opt.is-chosen-correct');
+        const hasChoice = Boolean(chosenBtn && chosenBtn.dataset.vfAns !== undefined);
+        const userAnswerBoolean = chosenBtn?.dataset.vfAns === 'true';
         text = buildSingleVfCardWhatsAppText({
           cardObj: { ...card, _subjKey: subjKey, _subjTitle: subj.title },
-          includeUserChoice: false,
+          userAnswerBoolean,
+          isCorrect: Boolean(chosenBtn?.classList.contains('is-chosen-correct')),
+          includeUserChoice: hasChoice,
         });
       } else if (copyBtn.dataset.itemType === 'exam') {
         const examObj = subj.exams.find((ex) => ex.id === copyBtn.dataset.examId);
         const qIdx = Number(copyBtn.dataset.qIndex);
-        const q = examObj?.questions?.[qIdx];
+        const itemEl = copyBtn.closest('.glossary-item');
+        const matchIdx = itemEl ? Number(itemEl.dataset.matchIdx) : NaN;
+        const displayedQ = !Number.isNaN(matchIdx) ? lastGlossaryMatchedExams[matchIdx] : null;
+        const q = displayedQ ? { ...displayedQ, _sourceExamTitle: examObj?.title || displayedQ._sourceExamTitle } : examObj?.questions?.[qIdx];
         if (!examObj || !q) return;
+        const chosenBtn = itemEl?.querySelector('.glossary-quiz-opt.is-chosen-wrong, .glossary-quiz-opt.is-chosen-correct');
+        const userAns = chosenBtn ? Number(chosenBtn.dataset.optIdx) : null;
+        const hasUserAns = typeof userAns === 'number' && !Number.isNaN(userAns) && q.options?.[userAns] !== undefined;
         text = buildSingleQuestionWhatsAppText({
           subj,
           examObj,
           q,
           idx: qIdx,
-          userAns: null,
-          hasUserAnswers: false,
+          userAns: hasUserAns ? userAns : null,
+          hasUserAnswers: hasUserAns,
         });
       }
       if (!text) return;

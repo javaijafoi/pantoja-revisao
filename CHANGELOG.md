@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-04 (Atualização 29)] — Auto-teste sem viés no Glossário, baixa automática de erros V/F anteriores e fluidez no Simulado/Gabarito
+
+### Melhorias implementadas
+1. **Embaralhamento real das alternativas no Auto-teste de Provas do Glossário e preservação ao alternar `🔀 Embaralhar` (`app.js`)**
+   - Atualizada `renderGlossaryResults()` na aba **📝 Provas já feitas** com **🙈 Auto-teste** ativo para aplicar `applyQuestionOptionOrder()` com ordem embaralhada em cada questão exibida, eliminando o viés da letra `B` nos dados originais (~90% das questões) e mantendo sincronizados os botões `A`–`D`, o gabarito revelado, a cópia sem spoiler (`📋 Copiar exercícios`), a impressão (`🖨️ Imprimir lista`) e as cópias de dúvida (`💬` e `💬 Copiar erros`).
+   - Ajustado o listener de `#glossary-shuffle-practice` para atualizar apenas a visibilidade de `#btn-glossary-clear-filters`, evitando re-renderizar a lista e perder o placar/marcações de um Auto-teste em andamento.
+
+2. **Baixa automática de erros V/F de dias anteriores na revisão diária e preservação de acordeões no Painel (`app.js`)**
+   - Atualizada `handleFlashcardAnswer()` para marcar `st.resolvedVfErrors[currentCardId] = true` também no fluxo diário (`mode === 'daily'`) quando um cartão com erro de dia anterior (`cardErrorsToday === 0`) atinge a Caixa 2 com dois acertos seguidos, mantendo pendentes para reforço apenas os erros cometidos no dia atual.
+   - Adicionado controle `openDashboardAccordions` com `data-accordion-id` estável em todos os acordeões `<details class="exam-history-details">` de `renderDashboard()` (e limpeza em `resetTransientStudyState()`), preservando abertos os blocos que a aluna estava consultando após fechar o Glossário ou retornar de uma atividade.
+
+3. **Teclado seguro e produtivo no Simulado (`V` e `Enter`), aviso exato de marcadas (`🚩`) e busca por número no Gabarito (`index.html`, `app.js`)**
+   - Interceptada a tecla **`Enter`** em rádios de `#exam-form` para impedir o envio acidental da prova e avançar para a próxima questão no modo **🎯 1 por vez**, além do novo atalho **`V`** em `#view-exam` para alternar **🎯 1 por vez** / **📄 Ver todas** (legenda atualizada em `index.html`).
+   - Atualizada a confirmação de entrega no `#exam-form` quando há questões sinalizadas com **🚩 Revisar depois** para listar os números exatos (`Q2, Q5...`) no botão e no toast.
+   - Indexado `Questão N` / `QN` em `card.dataset.searchText` dentro de `renderExamResultView()`, permitindo buscar diretamente pelo número da questão (ex.: `Q4`) em `#result-search-input`.
+
+---
+
 ## [2026-11-30 (Atualização 28)] — Estabilidade do Avanço Rápido V/F, busca destacada no Gabarito, status no Histórico e cópia de erros do Auto-teste
 
 ### Melhorias implementadas
