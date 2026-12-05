@@ -382,6 +382,7 @@
     appState.examDraftOptionOrders = {};
     appState.examDraftEliminated = {};
     lastVfUndoSnapshot = null;
+    studyGuideExerciseOrders = {};
     saveState();
     if (shouldRender) {
       renderDashboard();
@@ -445,6 +446,7 @@
   let studyGuideScope = 'all'; // 'all' | 'errors' | 'starred'
   let studyGuideHideAnswers = false;
   let studyGuideSubject = 'all'; // 'all' | 'quimica' | 'biologia' | 'fisica'
+  let studyGuideExerciseOrders = {};
 
   function isStarredItem(type, key) {
     return Boolean(key && appState.starredItems?.[type]?.[key]);
@@ -851,6 +853,7 @@
       vfMapOnlyPendingBySubj[k] = false;
     }
     openDashboardAccordions.clear();
+    studyGuideExerciseOrders = {};
   }
 
   // ==========================================================================
@@ -1588,7 +1591,7 @@
                             <button type="button" class="outline secondary btn-xs btn-star-toggle${isQStarred ? ' is-starred' : ''}" data-action="toggle-star-question" data-star-key="${escapeHtml(qStarKey)}" aria-pressed="${isQStarred ? 'true' : 'false'}">
                               ${isQStarred ? '⭐ Favorita' : '☆ Favoritar'}
                             </button>
-                            <button type="button" class="outline secondary btn-xs" data-action="copy-history-doubt" data-subject="${key}" data-exam-id="${escapeHtml(h.examId || '')}" data-exam-title="${escapeHtml(h.examTitle || '')}" data-q-id="${escapeHtml(rawQ.id || '')}" data-q-number="${escapeHtml(w.number)}" data-user-ans="${typeof userAnsRawIdx === 'number' ? userAnsRawIdx : ''}">
+                            <button type="button" class="outline secondary btn-xs" data-action="copy-history-doubt" data-subject="${key}" data-history-index="${h._idx}" data-exam-id="${escapeHtml(h.examId || '')}" data-exam-title="${escapeHtml(h.examTitle || '')}" data-q-id="${escapeHtml(rawQ.id || '')}" data-q-number="${escapeHtml(w.number)}" data-user-ans="${typeof userAnsRawIdx === 'number' ? userAnsRawIdx : ''}">
                               💬 Copiar dúvida
                             </button>
                           </div>`
@@ -1864,18 +1867,30 @@
       });
     } else if (action === 'copy-history-doubt') {
       const subj = getSubjectsMap()[subjKey];
-      const q = subj ? findExamQuestion(subj, btn.dataset.examId, { id: btn.dataset.qId, number: Number(btn.dataset.qNumber) }) : null;
-      if (!subj || !q) return;
+      const rawQ = subj ? findExamQuestion(subj, btn.dataset.examId, { id: btn.dataset.qId, number: Number(btn.dataset.qNumber) }) : null;
+      if (!subj || !rawQ) return;
       const matchedExam = subj.exams.find((ex) => ex.id === btn.dataset.examId) || subj.exams.find((ex) => ex.title === btn.dataset.examTitle);
-      const rawUserAns = btn.dataset.userAns !== '' ? Number(btn.dataset.userAns) : null;
-      const hasUserAns = typeof rawUserAns === 'number' && !Number.isNaN(rawUserAns) && q.options?.[rawUserAns] !== undefined;
       const qIdx = Math.max(0, (Number(btn.dataset.qNumber) || 1) - 1);
+      const histIdx = btn.dataset.historyIndex !== undefined && btn.dataset.historyIndex !== ''
+        ? Number(btn.dataset.historyIndex)
+        : NaN;
+      const histEntry = !Number.isNaN(histIdx) ? appState.subjects?.[subjKey]?.examHistory?.[histIdx] : null;
+      const qOrder = Array.isArray(histEntry?.optionOrders) ? histEntry.optionOrders[qIdx] : null;
+      const q = applyQuestionOptionOrder(rawQ, qOrder);
+      const histMarkedIdx = Array.isArray(histEntry?.userAnswers) ? histEntry.userAnswers[qIdx] : null;
+      const fallbackRawAns = btn.dataset.userAns !== '' ? Number(btn.dataset.userAns) : null;
+      const userAns = typeof histMarkedIdx === 'number' && !Number.isNaN(histMarkedIdx) && q.options?.[histMarkedIdx] !== undefined
+        ? histMarkedIdx
+        : (typeof fallbackRawAns === 'number' && !Number.isNaN(fallbackRawAns)
+          ? (Array.isArray(q._optOrder) ? q._optOrder.indexOf(fallbackRawAns) : fallbackRawAns)
+          : null);
+      const hasUserAns = typeof userAns === 'number' && userAns >= 0 && q.options?.[userAns] !== undefined;
       const text = buildSingleQuestionWhatsAppText({
         subj,
         examObj: matchedExam || { title: btn.dataset.examTitle || 'Histórico de Prova' },
         q,
         idx: qIdx,
-        userAns: hasUserAns ? rawUserAns : null,
+        userAns: hasUserAns ? userAns : null,
         hasUserAnswers: hasUserAns,
       });
       const copied = await copyTextToClipboard(text);
@@ -5836,7 +5851,17 @@
     return lines.join('\n');
   }
 
-  function collectStudyGuideData(scope = studyGuideScope, subjectFilter = studyGuideSubject) {
+  function applyStudyGuideExerciseOrder(q, cacheKey) {
+    if (!q || !Array.isArray(q.options) || q.options.length <= 1) return q;
+    let order = studyGuideExerciseOrders[cacheKey];
+    if (!isValidOptionOrder(order, q.options.length)) {
+      order = shuffleArrayInPlace(Array.from({ length: q.options.length }, (_, i) => i));
+      studyGuideExerciseOrders[cacheKey] = order;
+    }
+    return applyQuestionOptionOrder(q, order);
+  }
+
+  function collectStudyGuideData(scope = studyGuideScope, subjectFilter = studyGuideSubject, shuffleExercises = studyGuideHideAnswers) {
     const subjects = getSubjectsMap();
     const subjectKeys = ['quimica', 'biologia', 'fisica'].includes(subjectFilter)
       ? [subjectFilter]
@@ -5861,7 +5886,8 @@
           const starKey = `${key}:${q._errorKey}`;
           const isStarred = isStarredItem('questions', starKey);
           if (isStarred) seenStarredQuestionKeys.add(starKey);
-          return { ...q, _isStarred: isStarred };
+          const displayQ = shuffleExercises ? applyStudyGuideExerciseOrder(q, starKey) : q;
+          return { ...displayQ, _isStarred: isStarred };
         });
         if (pendingVf.length === 0 && pendingExam.length === 0) continue;
         subjectSections.push({ key, title: subj.title, pendingVf, pendingExam });
@@ -5875,15 +5901,22 @@
       const allowedKeySet = new Set(subjectKeys);
       const allStarredCards = collectStarredCards().filter((c) => allowedKeySet.has(c._subjKey));
       const allStarredQuestions = collectStarredQuestions().filter((q) => allowedKeySet.has(q._subjKey));
+      const maybeShuffleStarred = (list) => (
+        shuffleExercises
+          ? list.map((q) => applyStudyGuideExerciseOrder(q, q._practiceKey || `${q._subjKey}:${q.id || q.text}`))
+          : list
+      );
       if (includeErrors) {
         extraStarredCards = allStarredCards.filter((c) => !seenStarredCardIds.has(c.id));
-        extraStarredQuestions = allStarredQuestions.filter((q) => !seenStarredQuestionKeys.has(q._practiceKey));
+        extraStarredQuestions = maybeShuffleStarred(
+          allStarredQuestions.filter((q) => !seenStarredQuestionKeys.has(q._practiceKey))
+        );
         alreadyIncludedStarredCount =
           (allStarredCards.length - extraStarredCards.length) +
           (allStarredQuestions.length - extraStarredQuestions.length);
       } else {
         extraStarredCards = allStarredCards;
-        extraStarredQuestions = allStarredQuestions;
+        extraStarredQuestions = maybeShuffleStarred(allStarredQuestions);
       }
     }
 
@@ -5933,7 +5966,7 @@
       extraStarredCards,
       extraStarredQuestions,
       alreadyIncludedStarredCount,
-    } = collectStudyGuideData(scope, subjectFilter);
+    } = collectStudyGuideData(scope, subjectFilter, hideAnswers);
     const { label, emptyMsg } = getStudyGuideScopeMeta(scope, subjectFilter);
     const modeSuffix = hideAnswers ? ' • Modo exercício (sem gabarito)' : '';
     const sections = [];
@@ -6011,7 +6044,7 @@
       extraStarredCards,
       extraStarredQuestions,
       alreadyIncludedStarredCount,
-    } = collectStudyGuideData(scope, subjectFilter);
+    } = collectStudyGuideData(scope, subjectFilter, hideAnswers);
     const { label, emptyMsg } = getStudyGuideScopeMeta(scope, subjectFilter);
     const modeSuffix = hideAnswers ? ' • Modo exercício (sem gabarito)' : '';
     const sectionBlocks = [];
@@ -6107,6 +6140,7 @@
     const scopeBarEl = document.getElementById('report-guide-scope-bar');
     const subjBarEl = document.getElementById('report-guide-subject-bar');
     const hideGuideCb = document.getElementById('report-guide-hide-answers');
+    const reshuffleGuideBtn = document.getElementById('btn-reshuffle-study-guide');
     if (tabsEl) {
       for (const btn of tabsEl.querySelectorAll('button[data-preview]')) {
         btn.className = btn.dataset.preview === reportPreviewMode ? 'btn-xs primary' : 'btn-xs outline secondary';
@@ -6126,6 +6160,9 @@
     }
     if (hideGuideCb) {
       hideGuideCb.checked = studyGuideHideAnswers;
+    }
+    if (reshuffleGuideBtn) {
+      reshuffleGuideBtn.hidden = !(reportPreviewMode === 'guide' && studyGuideHideAnswers);
     }
     if (labelEl) {
       const { label } = getStudyGuideScopeMeta(studyGuideScope, studyGuideSubject);
@@ -6173,7 +6210,16 @@
 
   document.getElementById('report-guide-hide-answers')?.addEventListener('change', (e) => {
     studyGuideHideAnswers = Boolean(e.target.checked);
+    if (studyGuideHideAnswers) {
+      studyGuideExerciseOrders = {};
+    }
     updateReportTextarea();
+  });
+
+  document.getElementById('btn-reshuffle-study-guide')?.addEventListener('click', () => {
+    studyGuideExerciseOrders = {};
+    updateReportTextarea();
+    showToast('🔀 Alternativas reembaralhadas para o modo exercício!');
   });
 
   let toastTimer = null;
@@ -6560,7 +6606,7 @@
       }
     }
 
-    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred']) {
+    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers']) {
       const cb = document.getElementById(id);
       if (cb) cb.checked = false;
     }

@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-04 (Atualização 30)] — Fidelidade ao copiar dúvida do Histórico, consulta direta ao Glossário sem Auto-teste preso e Guia de Revisão em Modo Exercício sem viés
+
+### Melhorias implementadas
+1. **Fidelidade das alternativas embaralhadas ao copiar dúvida do `📜 Histórico de provas` (`app.js`)**
+   - Atualizados os botões **💬 Copiar dúvida** (`data-action="copy-history-doubt"`) no Painel para carregar `data-history-index` e aplicar `entry.optionOrders[qIdx]` via `applyQuestionOptionOrder()` antes de chamar `buildSingleQuestionWhatsAppText()`.
+   - Agora a letra (`A`–`D`) marcada pela aluna e o gabarito copiados para o WhatsApp correspondem exatamente à ordem exibida no Histórico e no Gabarito Comentado, em vez de reverter para as letras originais do banco de questões.
+
+2. **Revelação imediata nas consultas direcionadas ao Glossário (`openGlossaryWithFilter`) (`app.js`)**
+   - Incluído `#glossary-hide-answers` (**🙈 Auto-teste**) na limpeza de filtros de `openGlossaryWithFilter()`, garantindo que abrir o Glossário pelos botões contextuais **🔍 Ver tema** (feedback V/F) ou **🔍 Glossário** (Painel e Gabarito Comentado) exiba imediatamente resposta e explicação sem ficar oculto por um Auto-teste anterior.
+   - Mantida a preservação da preferência **🙈 Auto-teste** quando o modal é aberto pelo botão geral **🔍 Glossário** do cabeçalho ou pelo atalho `/`.
+
+3. **Embaralhamento real e consistente no `📖 Guia de Revisão` em `🙈 Modo exercício (sem gabarito)` (`index.html`, `app.js`)**
+   - Criado o helper `applyStudyGuideExerciseOrder()` com cache por sessão (`studyGuideExerciseOrders`) integrado a `collectStudyGuideData()`, `buildStudyGuideText()` e `buildStudyGuidePrintHtml()`, eliminando o viés da letra `B` (~90% dos dados originais) nas listas de exercício do Guia de Revisão e mantendo idêntica a ordem das alternativas entre prévia, **📖 Copiar Exercícios**, **💾 Baixar Guia (.txt)** e **🖨️ Imprimir Guia**.
+   - Adicionado o botão contextual **🔀 Reembaralhar** (`#btn-reshuffle-study-guide`) na barra do Guia de Revisão quando **🙈 Modo exercício (sem gabarito)** está ativo, permitindo sortear uma nova distribuição de alternativas a qualquer momento.
+
+---
+
 ## [2026-12-04 (Atualização 29)] — Auto-teste sem viés no Glossário, baixa automática de erros V/F anteriores e fluidez no Simulado/Gabarito
 
 ### Melhorias implementadas
