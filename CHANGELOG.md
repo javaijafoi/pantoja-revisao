@@ -4,6 +4,26 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-13 (Atualização 34)] — Auto-teste do Glossário resiliente a filtros, correção crítica na virada automática de dia/backup e estabilidade de navegação no V/F e Gabarito
+
+### Melhorias implementadas
+1. **Auto-teste do Glossário resiliente a `⏳ Sem resposta`/filtros e isolado por aba (`app.js`)**
+   - Criado o helper `collectGlossaryAutoTestSessionSummary()` para calcular placar ao vivo e itens errados diretamente a partir de `glossaryAutoTestAnswers` para a aba ativa (`card:` em **🃏 Cartões V/F** e `exam:` em **📝 Provas já feitas**, reconstruindo a ordem embaralhada via `applyGlossaryExamOptionOrder()`).
+   - Atualizadas `updateGlossaryQuizScoreLabel()`, `#btn-glossary-practice-quiz-errors` e `#btn-glossary-copy-quiz-errors` para preservar o placar e manter funcionais o treino e a cópia de erros mesmo quando **`⏳ Sem resposta`**, busca ou outros filtros ocultam os itens já respondidos do DOM.
+   - Isolados **`🔄 Zerar Auto-teste`** (`resetGlossaryAutoTestState()`) e a detecção de atividade em `updateGlossaryRevealAllBtn()` à aba ativa, evitando apagar ou sinalizar progresso da outra aba.
+
+2. **Correção crítica de inicialização na virada automática de dia, backup informativo e estados vazios no Guia (`app.js`)**
+   - Corrigida a ordem de execução de `checkDailyRollover()` na inicialização (movida para depois da declaração de `lastVfUndoSnapshot` e `studyGuideExerciseOrders`), eliminando o `ReferenceError` (TDZ) quando um dia já concluído virava automaticamente ao reabrir o aplicativo no dia seguinte.
+   - Aprimorada `checkDailyRollover()` (retornando `'advanced' | 'date-updated' | false`) e o listener `visibilitychange` para limpar o estado transitório, retornar ao Painel Principal atualizado e exibir notificação quando a virada automática ocorrer em segundo plano fora do Painel.
+   - Criado `getStoredPreActionBackup()` para validar o JSON salvo antes de exibir **`↩️ Restaurar backup`**, incluindo no rótulo e no `title` de `updateRestoreBackupButton()` o resumo real obtido por `getSaveSummaryLabel()`, além de desabilitar copiar/baixar/imprimir e ocultar **`🔀 Reembaralhar`** em `updateReportTextarea()` quando o recorte do **📖 Guia de Revisão** estiver vazio ou sem questões de prova.
+
+3. **Proteção de corrida na animação V/F, navegação precisa no Simulado/Gabarito e atalho `Esc` para limpar filtros (`app.js`, `index.html`)**
+   - Adicionada proteção contra `.SwipeableList-item.is-removing` em **`⏭️ Pular`** (`#btn-skip-vf`) e **`🔀 Embaralhar`** (`#btn-shuffle-vf`), impedindo mutação da fila durante a animação de saída de um cartão respondido.
+   - Adicionadas janelas curtas de supressão (`suppressExamObserverUntil` e `suppressResultObserverUntil`) durante rolagens programáticas (`navigateExamToIndex()`, `navigateResultToStep()`, clique nas pílulas do gabarito e salto por `Enter` na busca) para que `IntersectionObserver` não sobrescreva a pílula ativa (`is-current`), além de sincronizar `aria-pressed` em `#btn-toggle-exam-focus`.
+   - Adicionado o atalho de teclado **`Esc`** no **Gabarito Comentado** (`#view-exam-result`) para limpar filtros e busca ativos com um toque (legenda atualizada em `index.html`).
+
+---
+
 ## [2026-12-13 (Atualização 33)] — Virada de dia reversível com backup, filtro Sem resposta/atalho R no Auto-teste do Glossário e filtro Pendentes no Gabarito
 
 ### Melhorias implementadas
