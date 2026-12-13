@@ -205,6 +205,9 @@
             <button type="button" class="outline secondary btn-xs" id="btn-toggle-exam-autoadvance" hidden title="Avançar automaticamente para a próxima questão ao responder no modo 1 por vez">
               ⚡ Auto-avanço: OFF
             </button>
+            <button type="button" class="outline secondary btn-sm" id="btn-reshuffle-practice-exam" hidden title="Descartar o rascunho atual e sortear novas questões">
+              🎲 Novo sorteio
+            </button>
             <button type="button" class="outline secondary btn-sm" id="btn-clear-exam-draft" disabled>
               🧹 Limpar marcações
             </button>
@@ -252,6 +255,7 @@
       <article id="result-summary-card" class="result-hero-card">
         <h2 id="result-score-heading">Nota: 9 / 10</h2>
         <p id="result-status-message"></p>
+        <div id="result-attempt-switcher" class="result-attempt-switcher" hidden></div>
         <div class="result-cta-group" id="result-cta-container">
           <!-- Dynamic action buttons: Next exam or back to dashboard -->
         </div>
@@ -267,6 +271,7 @@
             <button type="button" class="btn-sm outline secondary" id="btn-filter-flagged" data-filter="flagged" hidden>🚩 Marcadas (0)</button>
           </div>
           <input type="search" id="result-search-input" class="result-search-input" placeholder="Buscar no gabarito..." aria-label="Buscar questões no gabarito comentado" title="Buscar no gabarito (atalho / • Enter salta • Esc limpa)">
+          <button type="button" class="btn-sm outline secondary" id="btn-toggle-result-focus" title="Alternar entre ver todas as questões ou 1 por vez no gabarito (atalho V)">🎯 1 por vez</button>
           <button type="button" class="btn-sm outline secondary" id="btn-toggle-all-explanations">📖 Abrir comentários</button>
           <button type="button" class="btn-sm outline secondary" id="btn-star-wrong-questions" hidden title="Marcar todas as questões erradas desta prova como favoritas/dúvidas">⭐ Favoritar erros</button>
           <button type="button" class="btn-sm outline secondary" id="btn-copy-visible-result" title="Copiar as questões visíveis pelo filtro atual">📋 Copiar visíveis</button>
@@ -276,7 +281,7 @@
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
       <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
-        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>4</kbd> 🚩 Marcadas • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
+        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>4</kbd> 🚩 Marcadas • <kbd>V</kbd> 1 por vez • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
       </small>
       <div id="result-filter-status" class="result-filter-status" hidden></div>
       <article id="result-filter-empty" class="result-filter-empty" hidden>
@@ -285,6 +290,11 @@
       </article>
       <div id="result-review-container">
         <!-- Detailed review of each question with optional/expanded explanation -->
+      </div>
+      <div id="result-focus-pager" class="exam-focus-pager result-focus-pager" hidden>
+        <button type="button" class="outline secondary btn-sm" id="btn-result-prev-q">← Anterior</button>
+        <span id="result-focus-pos" class="muted-text">Questão 1 de 10</span>
+        <button type="button" class="outline primary btn-sm" id="btn-result-next-q">Próxima →</button>
       </div>
     </section>
   </main>
@@ -441,6 +451,7 @@
           <button type="button" class="outline primary btn-xs" id="btn-glossary-practice-quiz-errors" hidden title="Treinar agora apenas os itens que você acabou de errar no Auto-teste">🎯 Treinar erros do Auto-teste (0)</button>
           <button type="button" class="outline secondary btn-xs" id="btn-glossary-copy-quiz-errors" hidden title="Copiar os itens errados no Auto-teste para tirar dúvida no WhatsApp">💬 Copiar erros (0)</button>
           <button type="button" class="outline secondary btn-xs" id="btn-glossary-toggle-reveals" hidden title="Revelar ou ocultar todas as respostas da lista filtrada no modo Auto-teste">👁️ Revelar todos</button>
+          <button type="button" class="outline secondary btn-xs" id="btn-glossary-reshuffle" hidden title="Sortear nova ordem das alternativas A–D no Auto-teste">🔀 Reembaralhar</button>
           <button type="button" class="outline secondary btn-xs" id="btn-glossary-reset-quiz" hidden title="Limpar as marcações do Auto-teste e recolher respostas para tentar de novo">🔄 Zerar Auto-teste</button>
           <button type="button" class="outline secondary btn-xs" id="btn-print-glossary" title="Imprimir ou salvar em PDF os itens filtrados (respeita o modo Auto-teste)">🖨️ Imprimir lista</button>
           <button type="button" class="outline secondary btn-xs" id="btn-copy-glossary">📋 Copiar lista</button>

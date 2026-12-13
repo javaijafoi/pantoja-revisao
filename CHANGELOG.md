@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-13 (Atualização 31)] — Auto-teste resiliente no Glossário, Seletor de Tentativas e Modo Foco no Gabarito Comentado, e Novo Sorteio seguro em Treinos Livres
+
+### Melhorias implementadas
+1. **Auto-teste resiliente no Glossário, ordem estável das alternativas, botão `🔀 Reembaralhar` e atalho `Enter` (`index.html`, `app.js`)**
+   - Criados os caches por sessão `glossaryAutoTestOptionOrders` (via `applyGlossaryExamOptionOrder()`) e `glossaryAutoTestAnswers` em `app.js`, preservando respostas marcadas, placar ao vivo, comentários revelados e ordem embaralhada das alternativas (`A`–`D`) durante buscas, alterações de filtro e marcação de favoritas com **🙈 Auto-teste** ativo.
+   - Adicionado o botão contextual **🔀 Reembaralhar** (`#btn-glossary-reshuffle`) na aba **📝 Provas já feitas** com **🙈 Auto-teste** ativo, além da limpeza consistente dos caches em `resetGlossaryAutoTestState()`, `resetTransientStudyState()` e `#btn-glossary-clear-filters`.
+   - Adicionado tratamento da tecla **`Enter`** em `#glossary-search-input` para rolar até o primeiro item encontrado e desfocar o campo, liberando imediatamente os atalhos de teclado (`1`, `2`, `H`).
+
+2. **Seletor direto de tentativas e Modo Foco (`🎯 1 por vez`) no Gabarito Comentado (`index.html`, `app.js`, `style.css`)**
+   - Adicionado o seletor `#result-attempt-switcher` (`.result-attempt-switcher` / `.result-attempt-pill`) em `renderExamResultView()` sempre que uma prova oficial tiver 2 ou mais tentativas registradas em `st.examHistory`, permitindo alternar em 1 clique entre tentativas anteriores (`Dia N • X/10 • ⏱️ MM:SS`) sem voltar ao Painel.
+   - Adicionados o botão persistente **🎯 1 por vez** (`#btn-toggle-result-focus`, atalho **`V`** e preferência `appState.resultFocusMode`) e o paginador `#result-focus-pager` (`← Anterior` / `Próxima →`) via `applyResultFocusLayout()` e classe `.is-focus-hidden`, mantendo intactos **📋 Copiar visíveis**, **🎯 Treinar visíveis**, **📖 Abrir comentários** e **🖨️ Imprimir Gabarito** sobre todas as questões filtradas.
+
+3. **`🎲 Novo sorteio` seguro em treinos em andamento, sanitização de histórico e resumo na importação de Save JSON (`index.html`, `app.js`)**
+   - Adicionado o botão contextual **🎲 Novo sorteio** (`#btn-reshuffle-practice-exam`, protegido com confirmação em dois cliques via `setupTwoStepConfirm()`) na barra fixa do Simulado (`#view-exam`) para sessões de **Treino Livre** (`subject-practice`) e **Simulado Geral Misto** (`mixed-general-practice`), permitindo sortear novas questões mesmo quando há um rascunho parcial em andamento.
+   - Adicionada filtragem defensiva de entradas inválidas em `st.examHistory` dentro de `loadState()` e criado o helper `getSaveSummaryLabel()` para exibir no toast de `importSaveFromText()` e `#btn-restore-backup` o resumo imediato do save carregado (`Dia N • X prova(s) no histórico • Y favorita(s)`).
+
+---
+
 ## [2026-12-04 (Atualização 30)] — Fidelidade ao copiar dúvida do Histórico, consulta direta ao Glossário sem Auto-teste preso e Guia de Revisão em Modo Exercício sem viés
 
 ### Melhorias implementadas
