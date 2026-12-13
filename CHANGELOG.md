@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-13 (Atualização 33)] — Virada de dia reversível com backup, filtro Sem resposta/atalho R no Auto-teste do Glossário e filtro Pendentes no Gabarito
+
+### Melhorias implementadas
+1. **Backup automático e confirmação segura ao virar o dia (`app.js`)**
+   - Atualizada `advanceToNextDay()` para executar `savePreActionBackup(appState)` antes de reiniciar o dia e atualizar `updateRestoreBackupButton()`, garantindo que qualquer virada de dia (manual ou automática) possa ser desfeita pelo botão **`↩️ Restaurar estado anterior (backup automático)`** sem perda de rascunhos ou progresso diário.
+   - Aprimorada `setupTwoStepConfirm()` para suportar rótulos dinâmicos (`dataset.defaultLabel` e função de confirmação) e aplicado o fluxo em dois cliques ao botão **`🌅 Iniciar Dia N Agora`** (`#btn-dashboard-next-day`), evitando avanços acidentais antes do envio do relatório.
+
+2. **Resiliência do Auto-teste no Glossário, filtro `⏳ Sem resposta` e atalho `R` (`index.html`, `app.js`)**
+   - Atualizada `openGlossaryWithFilter()` para limpar `glossaryAutoTestOptionOrders`, `glossaryAutoTestAnswers` e `#glossary-only-unanswered`, evitando que marcações antigas reapareçam ao reativar **`🙈 Auto-teste`** após consultas contextuais, e ajustado **`🔀 Reembaralhar`** (`#btn-glossary-reshuffle`) para limpar `glossaryHighlightedCardId` e sortear sem viés todos os cartões V/F.
+   - Adicionado o filtro contextual **`⏳ Sem resposta`** (`#glossary-only-unanswered`, visível apenas com **`🙈 Auto-teste`** ativo), integrado a **`🧹 Limpar filtros`**, **`🔄 Zerar Auto-teste`** e à visibilidade de atividade em `updateGlossaryRevealAllBtn()`, além do atalho de teclado **`R`** no modal do Glossário (`#glossary-keyboard-hint`) para acionar **`🔀 Reembaralhar`**.
+
+3. **Filtro `⚠️ Pendentes` no Gabarito Comentado do Histórico e consistência do Modo Foco (`index.html`, `app.js`)**
+   - Adicionado o botão contextual **`⚠️ Pendentes (N)`** (`#btn-filter-pending`, `data-filter="pending"`, atalho **`5`**) em `#result-filter-bar` nas revisões do Histórico/Mapa das Provas (`isHistoryReview`), marcando `dataset.pending` nos cartões e integrando o filtro a `applyResultReviewFilter()`, `getActiveResultFilterSummary()`, **`🎯 Treinar visíveis`**, **`📋 Copiar visíveis`** e **`🖨️ Imprimir Gabarito`**.
+   - Corrigida `applyResultFocusLayout()` para manter o rótulo **`🎯 1 por vez`** consistente quando apenas 1 questão está visível (`canFocus === false`) e removida a atualização redundante dos botões de ação visíveis em `updateToggleAllExplanationsBtn()`.
+
+---
+
 ## [2026-12-13 (Atualização 32)] — Comentários agnósticos ao embaralhamento, Auto-teste V/F reembaralhável/resiliente no Glossário e Mapa das Provas interativo
 
 ### Melhorias implementadas

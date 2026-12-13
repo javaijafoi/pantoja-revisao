@@ -267,6 +267,7 @@
           <div class="result-filter-group" id="result-filter-bar" role="group" aria-label="Filtrar questões do gabarito">
             <button type="button" class="btn-sm primary" id="btn-filter-all" data-filter="all">Todas (10)</button>
             <button type="button" class="btn-sm outline secondary" id="btn-filter-wrong" data-filter="wrong">Apenas Erros (0)</button>
+            <button type="button" class="btn-sm outline secondary" id="btn-filter-pending" data-filter="pending" hidden>⚠️ Pendentes (0)</button>
             <button type="button" class="btn-sm outline secondary" id="btn-filter-starred" data-filter="starred">⭐ Favoritas (0)</button>
             <button type="button" class="btn-sm outline secondary" id="btn-filter-flagged" data-filter="flagged" hidden>🚩 Marcadas (0)</button>
           </div>
@@ -281,7 +282,7 @@
       </div>
       <nav class="exam-question-nav result-question-nav" id="result-question-nav" aria-label="Navegação rápida do gabarito"></nav>
       <small class="keyboard-hint exam-keyboard-hint result-keyboard-hint">
-        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>4</kbd> 🚩 Marcadas • <kbd>V</kbd> 1 por vez • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
+        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Todas • <kbd>2</kbd> Apenas Erros • <kbd>3</kbd> ⭐ Favoritas • <kbd>4</kbd> 🚩 Marcadas • <kbd>5</kbd> ⚠️ Pendentes • <kbd>V</kbd> 1 por vez • <kbd>C</kbd> Todos comentários • <kbd>E</kbd> Comentário • <kbd>G</kbd> Glossário • <kbd>F</kbd> Favoritar • <kbd>D</kbd> Dúvida • <kbd>P</kbd> Imprimir • <kbd>[</kbd> <kbd>]</kbd> Questão anterior/próxima
       </small>
       <div id="result-filter-status" class="result-filter-status" hidden></div>
       <article id="result-filter-empty" class="result-filter-empty" hidden>
@@ -406,7 +407,7 @@
         <button type="button" class="btn-xs outline secondary" data-source="exams">📝 Provas já feitas</button>
       </div>
       <small class="keyboard-hint glossary-keyboard-hint">
-        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Cartões V/F • <kbd>2</kbd> Provas feitas • <kbd>H</kbd> Auto-teste • <kbd>Esc</kbd> Fechar
+        ⌨️ Atalhos: <kbd>/</kbd> Buscar • <kbd>1</kbd> Cartões V/F • <kbd>2</kbd> Provas feitas • <kbd>H</kbd> Auto-teste • <kbd>R</kbd> Reembaralhar • <kbd>Esc</kbd> Fechar
       </small>
 
       <input type="search" id="glossary-search-input" placeholder="Buscar tema, palavra ou macete (ex: xilema, Kepler, barômetro)..." aria-label="Buscar conceitos nos cartões V/F e provas feitas">
@@ -434,6 +435,10 @@
           <label class="glossary-error-toggle" title="Ocultar respostas para se testar antes de conferir">
             <input type="checkbox" id="glossary-hide-answers">
             <span>🙈 Auto-teste</span>
+          </label>
+          <label class="glossary-error-toggle" id="glossary-unanswered-wrap" hidden title="Exibir apenas os itens ainda não respondidos neste Auto-teste">
+            <input type="checkbox" id="glossary-only-unanswered">
+            <span>⏳ Sem resposta</span>
           </label>
           <label class="glossary-error-toggle" title="Embaralhar a ordem ao iniciar o treino pelo glossário">
             <input type="checkbox" id="glossary-shuffle-practice">

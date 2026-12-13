@@ -350,6 +350,7 @@
   // Since the rule requires all 30 cards to be reviewed every day, we put all 30 in the queue,
   // with previous errors prioritized at the front of the deck!
   function advanceToNextDay(shouldRender = true) {
+    savePreActionBackup(appState);
     const subjects = getSubjectsMap();
     appState.dayNumber = (appState.dayNumber || 1) + 1;
     appState.currentDay = getTodayString();
@@ -392,6 +393,7 @@
     lastVfUndoSnapshot = null;
     studyGuideExerciseOrders = {};
     saveState();
+    updateRestoreBackupButton();
     if (shouldRender) {
       renderDashboard();
     }
@@ -1282,6 +1284,8 @@
   const vfMapOnlyPendingBySubj = { quimica: false, biologia: false, fisica: false };
   const openDashboardAccordions = new Set();
 
+  let resetDashboardNextDayConfirm = null;
+
   function renderDashboard() {
     const subjects = getSubjectsMap();
     const container = document.getElementById('subject-cards-container');
@@ -1310,7 +1314,12 @@
         const btnNext = document.getElementById('btn-dashboard-next-day');
         if (titleEl) titleEl.textContent = `🏆 Dia ${currentNum} concluído com sucesso!`;
         if (textEl) textEl.textContent = `Amanhã o app vira sozinho para o Dia ${nextNum} (30 novos cards focados nos seus erros + próxima prova). Se quiser começar ou testar agora, clique ao lado.`;
-        if (btnNext) btnNext.textContent = `🌅 Iniciar Dia ${nextNum} Agora`;
+        if (btnNext) {
+          const nextBtnLabel = `🌅 Iniciar Dia ${nextNum} Agora`;
+          btnNext.dataset.defaultLabel = nextBtnLabel;
+          resetDashboardNextDayConfirm?.();
+          btnNext.textContent = nextBtnLabel;
+        }
       }
     }
 
@@ -4272,22 +4281,7 @@
   function updateToggleAllExplanationsBtn() {
     const reviewContainer = document.getElementById('result-review-container');
     const toggleBtn = document.getElementById('btn-toggle-all-explanations');
-    const copyVisibleBtn = document.getElementById('btn-copy-visible-result');
-    const practiceVisibleBtn = document.getElementById('btn-practice-visible-result');
-    const printBtn = document.getElementById('btn-print-exam-result');
-    if (!reviewContainer) return;
-    const visibleCards = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden])'));
-    if (copyVisibleBtn) {
-      copyVisibleBtn.disabled = visibleCards.length === 0;
-    }
-    if (practiceVisibleBtn) {
-      practiceVisibleBtn.disabled = visibleCards.length === 0;
-      practiceVisibleBtn.textContent = `🎯 Treinar visíveis (${visibleCards.length})`;
-    }
-    if (printBtn) {
-      printBtn.disabled = visibleCards.length === 0;
-    }
-    if (!toggleBtn) return;
+    if (!reviewContainer || !toggleBtn) return;
     const visibleDetails = Array.from(reviewContainer.querySelectorAll('.review-q-card:not([hidden]) details'));
     toggleBtn.disabled = visibleDetails.length === 0;
     const anyClosed = visibleDetails.some((d) => !d.open);
@@ -4334,7 +4328,7 @@
 
     const btnToggle = document.getElementById('btn-toggle-result-focus');
     if (btnToggle) {
-      btnToggle.textContent = resultFocusMode ? '📄 Ver todas' : '🎯 1 por vez';
+      btnToggle.textContent = isFocusActive ? '📄 Ver todas' : '🎯 1 por vez';
       btnToggle.disabled = !canFocus;
       btnToggle.setAttribute('aria-pressed', isFocusActive ? 'true' : 'false');
     }
@@ -4440,6 +4434,8 @@
     const subjects = getSubjectsMap();
     const filterLabel = activeResultFilterMode === 'wrong'
       ? 'Apenas Erros'
+      : activeResultFilterMode === 'pending'
+      ? '⚠️ Pendentes'
       : activeResultFilterMode === 'starred'
       ? '⭐ Favoritas'
       : activeResultFilterMode === 'flagged'
@@ -4499,14 +4495,20 @@
     const resultNav = document.getElementById('result-question-nav');
     const btnAll = document.getElementById('btn-filter-all');
     const btnWrong = document.getElementById('btn-filter-wrong');
+    const btnPending = document.getElementById('btn-filter-pending');
     const btnStarred = document.getElementById('btn-filter-starred');
     const btnFlagged = document.getElementById('btn-filter-flagged');
     if (!reviewContainer || !btnAll || !btnWrong) return;
 
-    const mode = filterMode === 'wrong' || filterMode === 'starred' || filterMode === 'flagged' ? filterMode : 'all';
+    const mode = filterMode === 'wrong' || filterMode === 'pending' || filterMode === 'starred' || filterMode === 'flagged'
+      ? filterMode
+      : 'all';
     activeResultFilterMode = mode;
     btnAll.className = mode === 'all' ? 'btn-sm primary' : 'btn-sm outline secondary';
     btnWrong.className = mode === 'wrong' ? 'btn-sm primary' : 'btn-sm outline secondary';
+    if (btnPending) {
+      btnPending.className = mode === 'pending' ? 'btn-sm primary' : 'btn-sm outline secondary';
+    }
     if (btnStarred) {
       btnStarred.className = mode === 'starred' ? 'btn-sm primary' : 'btn-sm outline secondary';
     }
@@ -4530,6 +4532,8 @@
       let matchesMode = true;
       if (mode === 'wrong') {
         matchesMode = !card.classList.contains('is-correct');
+      } else if (mode === 'pending') {
+        matchesMode = card.dataset.pending === 'true';
       } else if (mode === 'starred') {
         matchesMode = card.dataset.starred === 'true';
       } else if (mode === 'flagged') {
@@ -4569,6 +4573,7 @@
         const subjects = getSubjectsMap();
         const parts = [];
         if (mode === 'wrong') parts.push('Apenas Erros');
+        else if (mode === 'pending') parts.push('⚠️ Pendentes');
         else if (mode === 'starred') parts.push('⭐ Favoritas');
         else if (mode === 'flagged') parts.push('🚩 Marcadas');
         if (activeResultSubjectFilter !== 'all') {
@@ -5368,6 +5373,7 @@
         : '';
       card.dataset.starred = isQStarred ? 'true' : 'false';
       card.dataset.flagged = isFlaggedInExam ? 'true' : 'false';
+      card.dataset.pending = isHistoryPending ? 'true' : 'false';
       card.dataset.subjKey = q._subjKey || subjKey;
       card.dataset.searchText = normalizeSearchText(
         `questao ${idx + 1} q${idx + 1} ${q._sourceNumber ? `q${q._sourceNumber}` : ''} ${q._subjTitle || subj?.title || ''} ${q._sourceExamTitle || examObj?.title || ''} ${q.text} ${(q.options || []).join(' ')} ${q.explanation || ''}`
@@ -5399,6 +5405,16 @@
 
       reviewContainer.appendChild(card);
     });
+
+    const btnPending = document.getElementById('btn-filter-pending');
+    if (btnPending) {
+      const pendingCount = isHistoryReview
+        ? reviewContainer.querySelectorAll('.review-q-card[data-pending="true"]').length
+        : 0;
+      btnPending.textContent = `⚠️ Pendentes (${pendingCount})`;
+      btnPending.hidden = pendingCount === 0;
+      btnPending.disabled = pendingCount === 0;
+    }
 
     const btnFlagged = document.getElementById('btn-filter-flagged');
     if (btnFlagged) {
@@ -5541,6 +5557,12 @@
       if (flaggedBtn && !flaggedBtn.hidden && !flaggedBtn.disabled) {
         e.preventDefault();
         flaggedBtn.click();
+      }
+    } else if (key === '5') {
+      const pendingBtn = document.getElementById('btn-filter-pending');
+      if (pendingBtn && !pendingBtn.hidden && !pendingBtn.disabled) {
+        e.preventDefault();
+        pendingBtn.click();
       }
     } else if (key === 'v') {
       const focusBtn = document.getElementById('btn-toggle-result-focus');
@@ -6567,12 +6589,14 @@
 
   function setupTwoStepConfirm(buttonEl, confirmLabel, onConfirm, shouldConfirmFn = () => true) {
     if (!buttonEl) return null;
-    const defaultLabel = buttonEl.textContent;
+    if (!buttonEl.dataset.defaultLabel) {
+      buttonEl.dataset.defaultLabel = buttonEl.textContent;
+    }
     let confirmTimer = null;
 
     const resetButton = () => {
       buttonEl.dataset.confirmPending = 'false';
-      buttonEl.textContent = defaultLabel;
+      buttonEl.textContent = buttonEl.dataset.defaultLabel || buttonEl.textContent;
       buttonEl.classList.remove('is-confirming');
       if (confirmTimer) {
         clearTimeout(confirmTimer);
@@ -6586,8 +6610,11 @@
         onConfirm();
         return;
       }
+      if (!buttonEl.dataset.defaultLabel) {
+        buttonEl.dataset.defaultLabel = buttonEl.textContent;
+      }
       buttonEl.dataset.confirmPending = 'true';
-      buttonEl.textContent = confirmLabel;
+      buttonEl.textContent = typeof confirmLabel === 'function' ? confirmLabel() : confirmLabel;
       buttonEl.classList.add('is-confirming');
       confirmTimer = setTimeout(resetButton, 4000);
     });
@@ -6611,10 +6638,14 @@
     e.target.value = '';
   });
 
-  document.getElementById('btn-dashboard-next-day')?.addEventListener('click', () => {
-    advanceToNextDay();
-    showToast(`🌅 Dia ${appState.dayNumber} iniciado! Cartões com erros foram priorizados.`);
-  });
+  resetDashboardNextDayConfirm = setupTwoStepConfirm(
+    document.getElementById('btn-dashboard-next-day'),
+    () => `⚠️ Clique de novo p/ iniciar Dia ${(appState.dayNumber || 1) + 1}`,
+    () => {
+      advanceToNextDay();
+      showToast(`🌅 Dia ${appState.dayNumber} iniciado! Cartões com erros foram priorizados.`);
+    }
+  );
 
   // ==========================================================================
   // GLOSSARY / QUICK CONCEPT SEARCH MODAL
@@ -6767,6 +6798,8 @@
 
     glossaryHighlightedCardId = highlightCardId || null;
     glossaryAutoTestCardOrder = null;
+    glossaryAutoTestOptionOrders = {};
+    glossaryAutoTestAnswers = {};
     glossarySource = source === 'exams' ? 'exams' : 'cards';
     const sourceTabs = document.getElementById('glossary-source-tabs');
     if (sourceTabs) {
@@ -6783,7 +6816,7 @@
       }
     }
 
-    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers']) {
+    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers', 'glossary-only-unanswered']) {
       const cb = document.getElementById(id);
       if (cb) cb.checked = false;
     }
@@ -6878,13 +6911,14 @@
       const canReshuffle = hideAnswers && (glossarySource === 'exams' ? detailsList.length > 0 : detailsList.length > 1);
       reshuffleBtn.hidden = !canReshuffle;
       reshuffleBtn.title = glossarySource === 'cards'
-        ? 'Sortear nova ordem dos cartões V/F no Auto-teste'
-        : 'Sortear nova ordem das alternativas A–D no Auto-teste';
+        ? 'Sortear nova ordem dos cartões V/F no Auto-teste (atalho R)'
+        : 'Sortear nova ordem das alternativas A–D no Auto-teste (atalho R)';
     }
     if (resetQuizBtn) {
       const hasQuizActivity = hideAnswers && (
         detailsList.some((d) => d.open)
         || Boolean(listEl.querySelector('.glossary-quiz-options[data-quiz-result], .glossary-vf-options[data-quiz-result]'))
+        || Object.keys(glossaryAutoTestAnswers).length > 0
       );
       resetQuizBtn.hidden = !hasQuizActivity;
     }
@@ -6892,6 +6926,10 @@
 
   function resetGlossaryAutoTestState(listEl = document.getElementById('glossary-results-list')) {
     glossaryAutoTestAnswers = {};
+    if (document.getElementById('glossary-only-unanswered')?.checked) {
+      renderGlossaryResults();
+      return;
+    }
     if (!listEl) return;
     for (const d of listEl.querySelectorAll('.glossary-reveal-details')) {
       d.open = false;
@@ -6929,6 +6967,15 @@
     const onlyPending = Boolean(document.getElementById('glossary-only-pending')?.checked);
     const onlyStarred = Boolean(document.getElementById('glossary-only-starred')?.checked);
     const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+    const unansweredWrap = document.getElementById('glossary-unanswered-wrap');
+    const unansweredCb = document.getElementById('glossary-only-unanswered');
+    if (!hideAnswers && unansweredCb) {
+      unansweredCb.checked = false;
+    }
+    if (unansweredWrap) {
+      unansweredWrap.hidden = !hideAnswers;
+    }
+    const onlyUnanswered = Boolean(hideAnswers && unansweredCb?.checked);
     const shufflePractice = Boolean(document.getElementById('glossary-shuffle-practice')?.checked);
     if (copyBtn) {
       copyBtn.textContent = hideAnswers ? '📋 Copiar exercícios' : '📋 Copiar lista';
@@ -6938,7 +6985,7 @@
     }
     const clearFiltersBtn = document.getElementById('btn-glossary-clear-filters');
     if (clearFiltersBtn) {
-      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || shufflePractice || glossarySubjectFilter !== 'all');
+      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || onlyUnanswered || shufflePractice || glossarySubjectFilter !== 'all');
     }
     const subjects = getSubjectsMap();
     const keys = glossarySubjectFilter === 'all' ? ['quimica', 'biologia', 'fisica'] : [glossarySubjectFilter];
@@ -6986,6 +7033,13 @@
             if (onlyErrors && !wasWrong) return;
             if (onlyPending && !(wasWrong && !isResolved)) return;
             if (onlyStarred && !isStarred) return;
+            if (onlyUnanswered) {
+              const savedExamAns = glossaryAutoTestAnswers[`exam:${starKey}`];
+              const hasExamChoice = Boolean(
+                savedExamAns && typeof savedExamAns.choice === 'number' && !Number.isNaN(savedExamAns.choice)
+              );
+              if (hasExamChoice) return;
+            }
 
             if (query) {
               const haystack = normalizeSearchText(
@@ -7151,6 +7205,11 @@
         if (onlyErrors && errCount === 0) continue;
         if (onlyPending && boxVal >= 2) continue;
         if (onlyStarred && !isStarred) continue;
+        if (onlyUnanswered) {
+          const savedCardAns = glossaryAutoTestAnswers[`card:${c.id}`];
+          const hasCardChoice = Boolean(savedCardAns && (savedCardAns.choice === 'true' || savedCardAns.choice === 'false'));
+          if (hasCardChoice) continue;
+        }
 
         if (query) {
           const haystack = normalizeSearchText(`${c.topic} ${c.statement} ${c.explanation} ${subj.title}`);
@@ -7306,6 +7365,10 @@
     renderGlossaryResults();
   });
 
+  document.getElementById('glossary-only-unanswered')?.addEventListener('change', () => {
+    renderGlossaryResults();
+  });
+
   document.getElementById('glossary-shuffle-practice')?.addEventListener('change', (e) => {
     const clearFiltersBtn = document.getElementById('btn-glossary-clear-filters');
     if (clearFiltersBtn) {
@@ -7314,8 +7377,9 @@
       const onlyPending = Boolean(document.getElementById('glossary-only-pending')?.checked);
       const onlyStarred = Boolean(document.getElementById('glossary-only-starred')?.checked);
       const hideAnswers = Boolean(document.getElementById('glossary-hide-answers')?.checked);
+      const onlyUnanswered = Boolean(hideAnswers && document.getElementById('glossary-only-unanswered')?.checked);
       const shufflePractice = Boolean(e.target?.checked);
-      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || shufflePractice || glossarySubjectFilter !== 'all');
+      clearFiltersBtn.hidden = !(query || onlyErrors || onlyPending || onlyStarred || hideAnswers || onlyUnanswered || shufflePractice || glossarySubjectFilter !== 'all');
     }
   });
 
@@ -7366,6 +7430,7 @@
   });
 
   document.getElementById('btn-glossary-reshuffle')?.addEventListener('click', () => {
+    glossaryHighlightedCardId = null;
     if (glossarySource === 'cards') {
       const subjects = getSubjectsMap();
       const allIds = [];
@@ -7506,7 +7571,7 @@
     glossaryAutoTestAnswers = {};
     const searchEl = document.getElementById('glossary-search-input');
     if (searchEl) searchEl.value = '';
-    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers', 'glossary-shuffle-practice']) {
+    for (const id of ['glossary-only-errors', 'glossary-only-pending', 'glossary-only-starred', 'glossary-hide-answers', 'glossary-only-unanswered', 'glossary-shuffle-practice']) {
       const cb = document.getElementById(id);
       if (cb) cb.checked = false;
     }
@@ -7920,6 +7985,12 @@
           e.preventDefault();
           hideCb.checked = !hideCb.checked;
           hideCb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } else if (key === 'r') {
+        const reshuffleBtn = document.getElementById('btn-glossary-reshuffle');
+        if (reshuffleBtn && !reshuffleBtn.hidden && !reshuffleBtn.disabled) {
+          e.preventDefault();
+          reshuffleBtn.click();
         }
       }
       return;
