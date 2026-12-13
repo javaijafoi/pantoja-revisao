@@ -233,7 +233,7 @@ window.DATA_QUIMICA = {
             "O clima está agradável hoje!"
           ],
           "correct": 3,
-          "explanation": "Questão oficial da apostila Bernoulli (pág. 2 do PDF): a alternativa D ('O clima está agradável hoje!') está INCORRETA porque a condição atmosférica de um único dia ('hoje') é o TEMPO, e não o clima."
+          "explanation": "Questão oficial da apostila Bernoulli (pág. 2 do PDF): a frase 'O clima está agradável hoje!' está INCORRETA porque a condição atmosférica de um único dia ('hoje') é o TEMPO, e não o clima."
         },
         {
           "id": "q-p1-q2",
@@ -671,7 +671,7 @@ window.DATA_QUIMICA = {
             "Dióxido de carbono (CO₂), vapor de água (H₂O) e metano (CH₄)."
           ],
           "correct": 3,
-          "explanation": "Questão oficial da apostila Bernoulli (pág. 1 do PDF, Alternativa D): Oxigênio (O₂) e Nitrogênio (N₂) NÃO são gases de efeito estufa! Apenas a alternativa D traz exclusivamente GEE: CO₂, H₂O e CH₄."
+          "explanation": "Questão oficial da apostila Bernoulli (pág. 1 do PDF): Oxigênio (O₂) e Nitrogênio (N₂) NÃO são gases de efeito estufa! Apenas a opção com 'Dióxido de carbono (CO₂), vapor de água (H₂O) e metano (CH₄)' traz exclusivamente GEE."
         },
         {
           "id": "q-p4-q7",
@@ -935,7 +935,7 @@ window.DATA_QUIMICA = {
             "Queima de combustíveis fósseis, reflorestamento e aumento do nível dos oceanos."
           ],
           "correct": 2,
-          "explanation": "Questão oficial da página 1 do PDF (Alternativa C)! Na A, erupções vulcânicas são naturais; na B, terremotos são naturais; na D, reflorestamento retira CO₂ do ar e aumento do nível dos oceanos é consequência. Apenas a C traz 3 causas antropogênicas diretas: queima de combustíveis fósseis, desmatamento e processos industriais!"
+          "explanation": "Questão oficial da página 1 do PDF! Erupções vulcânicas e terremotos são fenômenos naturais; já reflorestamento retira CO₂ do ar e aumento do nível dos oceanos é consequência. Apenas 'Queima de combustíveis fósseis, desmatamento e processos industriais' traz 3 causas antropogênicas diretas!"
         },
         {
           "id": "q-p5-q9",

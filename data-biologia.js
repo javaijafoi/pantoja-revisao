@@ -509,7 +509,7 @@ window.DATA_BIOLOGIA = {
             "Ausência de raízes verdadeiras."
           ],
           "correct": 2,
-          "explanation": "Como o Ginkgo biloba possui cones (estróbilos) e produz sementes nuas (sem frutos), ele pertence ao grupo das gimnospermas (alternativa C da questão 05 da apostila)."
+          "explanation": "Como o Ginkgo biloba possui cones (estróbilos) e produz sementes nuas (sem frutos), ele pertence ao grupo das gimnospermas ('Presença de sementes sem frutos', questão 05 da apostila)."
         },
         {
           "id": "b-p3-q4",
@@ -635,7 +635,7 @@ window.DATA_BIOLOGIA = {
             "O kiwi é uma gimnosperma e por isso só produz pinhões em vez de frutos."
           ],
           "correct": 2,
-          "explanation": "Exatamente a alternativa A da questão 06 da apostila: em espécies dioicas, flores masculinas e femininas ficam em plantas separadas. Se a árvore plantada só tem flores masculinas (ou só femininas sem um pé masculino por perto), não ocorre fecundação nem formação de frutos."
+          "explanation": "Questão 06 da apostila: em espécies dioicas, flores masculinas e femininas ficam em plantas separadas. Se a árvore plantada só tem flores masculinas (ou só femininas sem um pé masculino por perto), não ocorre fecundação nem formação de frutos."
         },
         {
           "id": "b-p4-q4",
@@ -1241,7 +1241,7 @@ window.DATA_BIOLOGIA = {
             "IV."
           ],
           "correct": 1,
-          "explanation": "Questão oficial da página 1 do PDF! O erro está no item II (alternativa B), pois a reprodução assexuada gera clones geneticamente idênticos (BAIXA variabilidade genética). Quem gera maior variabilidade genética é a reprodução SEXUADA."
+          "explanation": "Questão oficial da página 1 do PDF! O erro está no item II ('Há maior variabilidade genética'), pois a reprodução assexuada gera clones geneticamente idênticos (BAIXA variabilidade genética). Quem gera maior variabilidade genética é a reprodução SEXUADA."
         },
         {
           "id": "b-p7-q2",
@@ -1289,7 +1289,7 @@ window.DATA_BIOLOGIA = {
             "Os ovos e embriões ficam expostos a predadores e às condições ambientais."
           ],
           "correct": 3,
-          "explanation": "Questão oficial da página 3 do PDF (Alternativa D): na fecundação externa na água, os ovos e embriões ficam expostos aos predadores e às adversidades ambientais, motivo pelo qual os peixes e anfíbios liberam grandes quantidades de gametas."
+          "explanation": "Questão oficial da página 3 do PDF: na fecundação externa na água, 'os ovos e embriões ficam expostos a predadores e às condições ambientais', motivo pelo qual os peixes e anfíbios liberam grandes quantidades de gametas."
         },
         {
           "id": "b-p7-q6",

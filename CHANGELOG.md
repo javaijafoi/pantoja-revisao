@@ -4,6 +4,22 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-13 (Atualização 32)] — Comentários agnósticos ao embaralhamento, Auto-teste V/F reembaralhável/resiliente no Glossário e Mapa das Provas interativo
+
+### Melhorias implementadas
+1. **Comentários 100% agnósticos à ordem das alternativas (`data-quimica.js`, `data-biologia.js`, `data-fisica.js`)**
+   - Reescritas as 9 explicações de questões (`q-p1-q1`, `q-p4-q4`, `q-p5-q2`, `b-p3-q3`, `b-p4-q3`, `b-p7-q1`, `b-p7-q5`, `f-p4-q1`, `f-p4-q2`, incluindo a correção da letra divergente em `b-p4-q3`) que citavam letras fixas (`Alternativa A/B/C/D`), passando a referenciar diretamente o conteúdo da resposta para manter total coerência com alternativas embaralhadas no Simulado, Auto-teste do Glossário e Guia de Revisão.
+
+2. **Preservação do progresso em `🙈 Ocultar todos` e `🔀 Reembaralhar` para Cartões V/F no Auto-teste do Glossário (`index.html`, `app.js`)**
+   - Corrigido o comportamento do botão **`🙈 Ocultar todos`** (`#btn-glossary-toggle-reveals`), que passou a recolher apenas os blocos de explicação (`revealed: false`) sem apagar as respostas já marcadas nem zerar o placar (deixando a limpeza completa dedicada ao botão **`🔄 Zerar Auto-teste`**).
+   - Habilitado o botão **`🔀 Reembaralhar`** (`#btn-glossary-reshuffle`) também na aba **🃏 Cartões V/F** com **🙈 Auto-teste** ativo, usando cache por sessão (`glossaryAutoTestCardOrder`) para sortear a ordem dos cartões sem viés sequencial e limpando automaticamente o estado em `resetTransientStudyState()`, `openGlossaryWithFilter()` e `#btn-glossary-clear-filters`.
+
+3. **Pílula interativa da próxima prova no `📚 Mapa das 9 Provas` e rolagem suave no Modo Foco do Gabarito (`app.js`, `style.css`)**
+   - Atualizado o **📚 Mapa das 9 Provas** em `renderDashboard()` para exibir o andamento de rascunhos salvos na pílula `.exam-map-pill.is-next` (ex.: `3/10`) e permitir abrir ou retomar diretamente a prova atual ao clicar na pílula quando liberada (`canTakeExam`), além de tooltips informativos quando bloqueada.
+   - Adicionada rolagem suave (`scrollIntoView({ behavior: 'smooth', block: 'nearest' })`) ao ativar **🎯 1 por vez** (`#btn-toggle-result-focus`) no Gabarito Comentado, mantendo a questão selecionada visível na tela.
+
+---
+
 ## [2026-12-13 (Atualização 31)] — Auto-teste resiliente no Glossário, Seletor de Tentativas e Modo Foco no Gabarito Comentado, e Novo Sorteio seguro em Treinos Livres
 
 ### Melhorias implementadas

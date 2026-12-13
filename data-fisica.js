@@ -634,7 +634,7 @@ window.DATA_FISICA = {
             "Fase."
           ],
           "correct": 2,
-          "explanation": "Questão oficial da página 2 do PDF (Alternativa C): o movimento que a Terra realiza ao redor do Sol ao longo de ~365 dias chama-se TRANSLAÇÃO (enquanto o giro da Terra em torno de seu próprio eixo em 24h chama-se rotação)."
+          "explanation": "Questão oficial da página 2 do PDF: o movimento que a Terra realiza ao redor do Sol ao longo de ~365 dias chama-se TRANSLAÇÃO (enquanto o giro da Terra em torno de seu próprio eixo em 24h chama-se rotação)."
         },
         {
           "id": "f-p4-q4",
@@ -760,7 +760,7 @@ window.DATA_FISICA = {
             "Equinócio."
           ],
           "correct": 1,
-          "explanation": "Questão oficial da página 2 do PDF (Alternativa B): o hemisfério que fica mais inclinado em direção ao Sol (mais exposto à radiação solar) recebe mais luz e calor e vivencia o VERÃO!"
+          "explanation": "Questão oficial da página 2 do PDF: o hemisfério que fica mais inclinado em direção ao Sol (mais exposto à radiação solar) recebe mais luz e calor e vivencia o VERÃO!"
         },
         {
           "id": "f-p4-q5",
