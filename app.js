@@ -769,6 +769,8 @@
     }
     const rolloverResult = checkDailyRollover();
     if (rolloverResult === 'advanced') {
+      if (dialogReport?.open) dialogReport.close();
+      if (dialogGlossary?.open) dialogGlossary.close();
       resetTransientStudyState();
       renderDashboard();
       const dashView = document.getElementById('view-dashboard');
@@ -2845,10 +2847,13 @@
     applyStarButtonVisual(document.getElementById('btn-star-vf'), isStarredItem('cards', cardObj.id), false);
     btnNextCard.textContent = queueEmpty ? '🎉 Ver Conclusão →' : 'Próximo Card →';
 
+    const hasOpenModal = Boolean(document.querySelector('dialog[open]'));
     feedbackBox.hidden = false;
-    btnNextCard.focus();
+    if (!hasOpenModal) {
+      btnNextCard.focus();
+    }
 
-    if (vfAutoAdvance && isCorrect) {
+    if (vfAutoAdvance && isCorrect && !hasOpenModal) {
       const autoBar = document.getElementById('vf-autoadvance-bar');
       const autoFill = autoBar?.querySelector('.vf-autoadvance-fill');
       if (autoBar && autoFill) {
@@ -3209,11 +3214,16 @@
 
   function navigateExamToIndex(targetIdx, shouldScroll = true) {
     if (!activeExamObj) return;
+    clearExamAutoAdvanceTimer();
     const totalQ = activeExamObj.questions.length;
     if (totalQ === 0) return;
     const clamped = Math.max(0, Math.min(totalQ - 1, Number(targetIdx) || 0));
     examCurrentIndex = clamped;
     applyExamFocusLayout();
+    const focusedCard = document.activeElement?.closest?.('.question-card');
+    if (focusedCard?.hidden && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
     if (shouldScroll) {
       suppressExamObserverUntil = Date.now() + 700;
       const card = document.querySelector(`.question-card[data-q-index="${clamped}"]`);
@@ -3880,6 +3890,7 @@
     saveState();
     applyExamFocusLayout();
     if (!examFocusMode) {
+      suppressExamObserverUntil = Date.now() + 700;
       const card = document.querySelector(`.question-card[data-q-index="${savedIndex}"]`);
       card?.scrollIntoView({ behavior: 'auto', block: 'center' });
       setCurrentExamPill(savedIndex);
@@ -4356,6 +4367,10 @@
       const hideForFocus = isFocusActive && !card.hidden && Number(card.dataset.qIndex) !== activeResultCurrentIndex;
       card.classList.toggle('is-focus-hidden', hideForFocus);
     }
+    const focusedResultCard = document.activeElement?.closest?.('.review-q-card');
+    if (focusedResultCard && (focusedResultCard.hidden || focusedResultCard.classList.contains('is-focus-hidden')) && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
 
     const btnToggle = document.getElementById('btn-toggle-result-focus');
     if (btnToggle) {
@@ -4694,6 +4709,7 @@
     appState.resultFocusMode = resultFocusMode;
     saveState();
     applyResultFocusLayout();
+    suppressResultObserverUntil = Date.now() + 700;
     setupResultVisibilityObserver();
     if (resultFocusMode) {
       const activeCard = document.querySelector(`#result-review-container .review-q-card[data-q-index="${activeResultCurrentIndex}"]:not([hidden])`);
@@ -8021,7 +8037,10 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(parsedBackup));
         localStorage.removeItem(BACKUP_STORAGE_KEY);
         appState = loadState();
-        checkDailyRollover();
+        const today = getTodayString();
+        if (!appState.currentDay || appState.currentDay < today) {
+          appState.currentDay = today;
+        }
         examFocusMode = Boolean(appState.examFocusMode);
         resultFocusMode = Boolean(appState.resultFocusMode);
         examAutoAdvance = Boolean(appState.examAutoAdvance);

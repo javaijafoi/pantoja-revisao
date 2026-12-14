@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-13 (Atualização 35)] — Restauração fiel de backup de dia anterior, proteção de modais na virada de dia/V/F e estabilidade de foco no Simulado e Gabarito
+
+### Melhorias implementadas
+1. **Restauração fiel de backup de dia anterior (`app.js`)**
+   - Corrigido o botão **`↩️ Restaurar backup`** (`#btn-restore-backup`) para não acionar `checkDailyRollover()` imediatamente após restaurar um backup salvo antes de uma virada automática de dia (quando `currentDay` é anterior à data atual e o dia restaurado já estava concluído), evitando que o aplicativo avance novamente o dia e descarte o backup recém-restaurado.
+   - Agora a restauração mantém intactos `dayNumber`, progresso dos cartões V/F, histórico de provas, rascunhos e favoritas, sincronizando apenas `appState.currentDay` para a data atual caso o backup seja de um dia anterior e salvando com `saveState()`.
+
+2. **Proteção de modais na virada automática de dia e durante animações do V/F (`app.js`)**
+   - Atualizado o listener `visibilitychange` para fechar eventuais modais abertos (`#dialog-report` / `#dialog-glossary`) quando `checkDailyRollover()` retorna `'advanced'`, garantindo que a transição ao Painel Principal e a notificação de novo dia fiquem imediatamente visíveis.
+   - Protegida `showCardFeedback()` contra modais abertos (`document.querySelector('dialog[open]')`) para não roubar foco (`btnNextCard.focus()`) nem disparar o timer de **⚡ Rápido: ON** (`vfAutoAdvanceTimer`) caso a aluna abra o Glossário ou o Relatório durante a animação de saída de um cartão V/F.
+
+3. **Estabilidade de foco e observadores no Simulado e Gabarito Comentado (`app.js`)**
+   - Adicionadas janelas de supressão (`suppressExamObserverUntil` e `suppressResultObserverUntil`) ao alternar **🎯 1 por vez** ↔ **📄 Ver todas** em `#btn-toggle-exam-focus` e `#btn-toggle-result-focus`, impedindo que o `IntersectionObserver` sobrescreva a pílula ativa (`is-current`) após a rolagem programática.
+   - Atualizadas `navigateExamToIndex()` e `applyResultFocusLayout()` para cancelar timer pendente de **⚡ Auto-avanço** (`clearExamAutoAdvanceTimer()`) na navegação manual e desfocar controles de cartões recém-ocultados no modo **🎯 1 por vez**, evitando atalhos bloqueados ou presos em elementos ocultos.
+
+---
+
 ## [2026-12-13 (Atualização 34)] — Auto-teste do Glossário resiliente a filtros, correção crítica na virada automática de dia/backup e estabilidade de navegação no V/F e Gabarito
 
 ### Melhorias implementadas
