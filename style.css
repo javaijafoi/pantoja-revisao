@@ -1734,6 +1734,14 @@ dialog::backdrop {
   margin-bottom: 0;
 }
 
+.dialog-guide-practice-actions[hidden] {
+  display: none;
+}
+
+.dialog-guide-practice-actions {
+  margin-top: 0.2rem;
+}
+
 .admin-actions {
   display: flex;
   justify-content: space-between;

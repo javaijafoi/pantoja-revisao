@@ -296,12 +296,21 @@
     }
   }
 
+  function isValidSavedStateObject(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    if (!obj.subjects || typeof obj.subjects !== 'object' || Array.isArray(obj.subjects)) return false;
+    return ['quimica', 'biologia', 'fisica'].some((k) => {
+      const s = obj.subjects[k];
+      return Boolean(s && typeof s === 'object' && !Array.isArray(s));
+    });
+  }
+
   function getStoredPreActionBackup() {
     try {
       const raw = localStorage.getItem(BACKUP_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || !parsed.subjects) return null;
+      if (!isValidSavedStateObject(parsed)) return null;
       return parsed;
     } catch (err) {
       return null;
@@ -3882,6 +3891,21 @@
     }
   }
 
+  function findNextUnansweredExamIndex(fromIdx = -1) {
+    if (!activeExamObj) return -1;
+    const form = document.getElementById('exam-form');
+    const total = activeExamObj.questions.length;
+    if (!form || total === 0) return -1;
+    const start = ((Number(fromIdx) + 1) % total + total) % total;
+    for (let offset = 0; offset < total; offset++) {
+      const idx = (start + offset) % total;
+      if (!form.querySelector(`input[name="q_${idx}"]:checked`)) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
   document.getElementById('btn-toggle-exam-focus')?.addEventListener('click', () => {
     clearExamAutoAdvanceTimer();
     const savedIndex = examCurrentIndex;
@@ -3889,7 +3913,14 @@
     appState.examFocusMode = examFocusMode;
     saveState();
     applyExamFocusLayout();
-    if (!examFocusMode) {
+    if (examFocusMode) {
+      const focusedCard = document.activeElement?.closest?.('.question-card');
+      if (focusedCard?.hidden && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      const activeCard = document.querySelector(`.question-card[data-q-index="${examCurrentIndex}"]`);
+      activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
       suppressExamObserverUntil = Date.now() + 700;
       const card = document.querySelector(`.question-card[data-q-index="${savedIndex}"]`);
       card?.scrollIntoView({ behavior: 'auto', block: 'center' });
@@ -4099,13 +4130,22 @@
       setCurrentExamPill(qIdx);
       updateExamNavAndProgress();
 
-      if (examFocusMode && examAutoAdvance && qIdx === examCurrentIndex && qIdx + 1 < activeExamObj.questions.length) {
+      if (examFocusMode && examAutoAdvance && qIdx === examCurrentIndex) {
         clearExamAutoAdvanceTimer();
         examAutoAdvanceTimer = setTimeout(() => {
           examAutoAdvanceTimer = null;
           const examView = document.getElementById('view-exam');
-          if (examView && !examView.hidden && activeExamObj && examFocusMode && examAutoAdvance && examCurrentIndex === qIdx) {
-            navigateExamToIndex(qIdx + 1, true);
+          if (!examView || examView.hidden || !activeExamObj || !examFocusMode || !examAutoAdvance || examCurrentIndex !== qIdx) {
+            return;
+          }
+          const nextUnansweredIdx = findNextUnansweredExamIndex(qIdx);
+          if (nextUnansweredIdx !== -1) {
+            navigateExamToIndex(nextUnansweredIdx, true);
+          } else {
+            const submitBtn = document.getElementById('btn-submit-exam');
+            submitBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            submitBtn?.focus({ preventScroll: true });
+            showToast('✅ Todas as questões respondidas! Clique em Entregar quando estiver pronta.');
           }
         }, 280);
       }
@@ -6110,13 +6150,19 @@
         const pendingVf = getPendingVfErrorCards(subj, st).map((c) => {
           const isStarred = isStarredItem('cards', c.id);
           if (isStarred) seenStarredCardIds.add(c.id);
-          return { ...c, _isStarred: isStarred };
+          return { ...c, _subjKey: key, _subjTitle: subj.title, _isStarred: isStarred };
         });
         const pendingExam = getPendingExamErrorQuestions(subj, st).map((q) => {
           const starKey = `${key}:${q._errorKey}`;
           const isStarred = isStarredItem('questions', starKey);
           if (isStarred) seenStarredQuestionKeys.add(starKey);
-          const displayQ = shuffleExercises ? applyStudyGuideExerciseOrder(q, starKey) : q;
+          const enriched = enrichQuestionForPractice(q, Math.max(0, (Number(q._sourceNumber) || 1) - 1), key, subj, {
+            id: q._sourceExamId,
+            title: q._sourceExamTitle,
+          });
+          enriched._rawErrorKey = q._errorKey;
+          enriched._practiceKey = starKey;
+          const displayQ = shuffleExercises ? applyStudyGuideExerciseOrder(enriched, starKey) : enriched;
           return { ...displayQ, _isStarred: isStarred };
         });
         if (pendingVf.length === 0 && pendingExam.length === 0) continue;
@@ -6381,11 +6427,12 @@
     const hideGuideCb = document.getElementById('report-guide-hide-answers');
     const reshuffleGuideBtn = document.getElementById('btn-reshuffle-study-guide');
     const guideData = collectStudyGuideData(studyGuideScope, studyGuideSubject, studyGuideHideAnswers);
-    const hasGuideItems = guideData.subjectSections.length > 0
-      || guideData.extraStarredCards.length > 0
-      || guideData.extraStarredQuestions.length > 0;
-    const hasGuideExamQuestions = guideData.subjectSections.some((s) => s.pendingExam.length > 0)
-      || guideData.extraStarredQuestions.length > 0;
+    const guideVfCount = guideData.subjectSections.reduce((acc, s) => acc + s.pendingVf.length, 0)
+      + guideData.extraStarredCards.length;
+    const guideExamCount = guideData.subjectSections.reduce((acc, s) => acc + s.pendingExam.length, 0)
+      + guideData.extraStarredQuestions.length;
+    const hasGuideItems = guideVfCount > 0 || guideExamCount > 0;
+    const hasGuideExamQuestions = guideExamCount > 0;
     if (tabsEl) {
       for (const btn of tabsEl.querySelectorAll('button[data-preview]')) {
         btn.className = btn.dataset.preview === reportPreviewMode ? 'btn-xs primary' : 'btn-xs outline secondary';
@@ -6412,13 +6459,20 @@
     if (labelEl) {
       const { label } = getStudyGuideScopeMeta(studyGuideScope, studyGuideSubject);
       const modeHint = studyGuideHideAnswers ? ' • Modo exercício' : ', sem JSON';
+      const countParts = [];
+      if (guideVfCount > 0) countParts.push(`${guideVfCount} V/F`);
+      if (guideExamCount > 0) countParts.push(`${guideExamCount} Q`);
+      const countsHint = countParts.length > 0 ? ` • ${countParts.join(', ')}` : '';
       labelEl.textContent = reportPreviewMode === 'guide'
-        ? `Guia de Revisão (${label}${modeHint}):`
+        ? `Guia de Revisão (${label}${modeHint}${countsHint}):`
         : 'Resumo para WhatsApp + JSON de Save:';
     }
     const copyGuideBtn = document.getElementById('btn-copy-study-guide');
     const downloadGuideBtn = document.getElementById('btn-download-study-guide');
     const printGuideBtn = document.getElementById('btn-print-study-guide');
+    const guidePracticeRow = document.getElementById('dialog-guide-practice-actions');
+    const practiceGuideVfBtn = document.getElementById('btn-practice-guide-vf');
+    const practiceGuideExamsBtn = document.getElementById('btn-practice-guide-exams');
     if (copyGuideBtn) {
       copyGuideBtn.textContent = studyGuideHideAnswers
         ? '📖 Copiar Exercícios (sem gabarito)'
@@ -6427,6 +6481,21 @@
     }
     if (downloadGuideBtn) downloadGuideBtn.disabled = !hasGuideItems;
     if (printGuideBtn) printGuideBtn.disabled = !hasGuideItems;
+    if (practiceGuideVfBtn) {
+      practiceGuideVfBtn.hidden = reportPreviewMode !== 'guide' || guideVfCount === 0;
+      if (guideVfCount > 0) {
+        practiceGuideVfBtn.textContent = `🎯 Treinar V/F do Guia (${guideVfCount})`;
+      }
+    }
+    if (practiceGuideExamsBtn) {
+      practiceGuideExamsBtn.hidden = reportPreviewMode !== 'guide' || guideExamCount === 0;
+      if (guideExamCount > 0) {
+        practiceGuideExamsBtn.textContent = `🧠 Treinar Provas do Guia (${guideExamCount})`;
+      }
+    }
+    if (guidePracticeRow) {
+      guidePracticeRow.hidden = reportPreviewMode !== 'guide' || !hasGuideItems;
+    }
     if (ta) {
       ta.value = reportPreviewMode === 'guide'
         ? buildStudyGuideText(studyGuideScope, studyGuideHideAnswers, studyGuideSubject)
@@ -6470,6 +6539,46 @@
     studyGuideExerciseOrders = {};
     updateReportTextarea();
     showToast('🔀 Alternativas reembaralhadas para o modo exercício!');
+  });
+
+  document.getElementById('btn-practice-guide-vf')?.addEventListener('click', () => {
+    const data = collectStudyGuideData(studyGuideScope, studyGuideSubject, false);
+    const cardsToPractice = [
+      ...data.subjectSections.flatMap((s) => s.pendingVf),
+      ...data.extraStarredCards,
+    ];
+    if (cardsToPractice.length === 0) return;
+    const { label } = getStudyGuideScopeMeta(studyGuideScope, studyGuideSubject);
+    examPausedByDialog = false;
+    if (dialogReport?.open) {
+      dialogReport.close();
+    }
+    openCustomVfPractice(
+      cardsToPractice,
+      '📖 Treino V/F — Guia de Revisão',
+      `📖 Recorte: ${label} (${cardsToPractice.length} card(s)) • Progresso diário preservado`
+    );
+  });
+
+  document.getElementById('btn-practice-guide-exams')?.addEventListener('click', () => {
+    const data = collectStudyGuideData(studyGuideScope, studyGuideSubject, false);
+    const questionsToPractice = [
+      ...data.subjectSections.flatMap((s) => s.pendingExam),
+      ...data.extraStarredQuestions,
+    ];
+    if (questionsToPractice.length === 0) return;
+    const { label } = getStudyGuideScopeMeta(studyGuideScope, studyGuideSubject);
+    examPausedByDialog = false;
+    if (dialogReport?.open) {
+      dialogReport.close();
+    }
+    openCustomExamPractice(questionsToPractice, {
+      id: 'study-guide-practice',
+      subjTitle: '📖 Guia de Revisão',
+      title: `Guia de Revisão (${questionsToPractice.length} Q)`,
+      attemptLabel: `📖 Recorte: ${label} (${questionsToPractice.length} questão(ões)) • Sem gastar tentativas`,
+      noticeHtml: `📖 <strong>Treino do Guia (${escapeHtml(label)}):</strong> Pratique exatamente as questões filtradas sem gastar tentativas do dia. Acertos também dão baixa nas pendências!`,
+    });
   });
 
   let toastTimer = null;
@@ -6639,13 +6748,16 @@
 
     try {
       const parsed = JSON.parse(jsonCandidate);
-      if (!parsed || typeof parsed !== 'object' || !parsed.subjects) {
+      if (!isValidSavedStateObject(parsed)) {
         throw new Error('Formato inválido');
       }
       savePreActionBackup(appState);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       appState = loadState();
-      checkDailyRollover();
+      const today = getTodayString();
+      if (!appState.currentDay || appState.currentDay < today) {
+        appState.currentDay = today;
+      }
       examFocusMode = Boolean(appState.examFocusMode);
       resultFocusMode = Boolean(appState.resultFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
@@ -6658,7 +6770,10 @@
       const importTextarea = document.getElementById('import-json-textarea');
       if (importTextarea) importTextarea.value = '';
       showView('view-dashboard');
-      showToast(`✅ Save JSON carregado! ${getSaveSummaryLabel(appState)}`);
+      const finishedHint = isDayFullyFinished(appState)
+        ? ` • Dia ${appState.dayNumber || 1} concluído (use "Iniciar Dia ${(appState.dayNumber || 1) + 1}" quando quiser avançar)`
+        : '';
+      showToast(`✅ Save JSON carregado! ${getSaveSummaryLabel(appState)}${finishedHint}`);
     } catch (err) {
       showToast('❌ Erro ao ler o JSON. Verifique se copiou o texto completo.');
     }
@@ -8031,7 +8146,7 @@
           return;
         }
         const parsedBackup = JSON.parse(rawBackup);
-        if (!parsedBackup || typeof parsedBackup !== 'object' || !parsedBackup.subjects) {
+        if (!isValidSavedStateObject(parsedBackup)) {
           throw new Error('Backup inválido');
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(parsedBackup));

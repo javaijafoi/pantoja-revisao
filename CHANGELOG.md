@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-15 (Atualização 36)] — Importação fiel de Save JSON, treino interativo direto no Guia de Revisão e Auto-avanço/Foco inteligente no Simulado
+
+### Melhorias implementadas
+1. **Importação fiel e validação estrutural de Save JSON e Backup (`app.js`)**
+   - Criado o helper compartilhado `isValidSavedStateObject()` e aplicado em `importSaveFromText()`, `getStoredPreActionBackup()` e `#btn-restore-backup`, garantindo que `subjects` seja um objeto válido com ao menos uma frente (`quimica`, `biologia` ou `fisica`) antes de sobrescrever o estado local.
+   - Removida a chamada automática a `checkDailyRollover()` dentro de `importSaveFromText()`, evitando que a importação de um Save JSON de dia anterior já concluído avance o dia automaticamente e descarte o histórico/progresso recém-importado (sincronizando apenas `appState.currentDay` para a data atual quando anterior a hoje e informando no toast quando o dia importado já está concluído).
+
+2. **Treino interativo direto no `📖 Guia de Revisão` e contagem do recorte (`index.html`, `app.js`, `style.css`)**
+   - Atualizada `collectStudyGuideData()` para enriquecer os cartões V/F e questões de prova pendentes com os metadados completos de frente e origem (`_subjKey`, `_subjTitle`, `_rawErrorKey`, `_practiceKey`), permitindo que acertos em treinos originados no Guia também deem baixa real nas pendências.
+   - Adicionados os botões contextuais **`🎯 Treinar V/F do Guia (N)`** (`#btn-practice-guide-vf`) e **`🧠 Treinar Provas do Guia (N)`** (`#btn-practice-guide-exams`) dentro da aba **`📖 Guia de Revisão`** do modal `#dialog-report` (além da contagem dinâmica `N V/F, M Q` no rótulo do Guia), transformando qualquer recorte filtrado em prática imediata sem gastar tentativas do dia.
+
+3. **Foco limpo e `⚡ Auto-avanço` inteligente no Simulado (`app.js`)**
+   - Corrigido o botão **`🎯 1 por vez` ↔ `📄 Ver todas`** (`#btn-toggle-exam-focus`) para desfocar controles presos em cartões recém-ocultados ao ativar o modo foco e rolar suavemente a questão ativa para a tela (`scrollIntoView({ behavior: 'smooth', block: 'nearest' })`).
+   - Adicionado o helper `findNextUnansweredExamIndex()` ao fluxo de **`⚡ Auto-avanço: ON`** no modo **`🎯 1 por vez`** do Simulado (`#exam-questions-container`), avançando automaticamente para a próxima questão ainda em branco (com retorno ao início se houver pendência anterior) e, ao responder a última questão em aberto, rolando/focando o botão **`✅ Entregar Prova e Ver Nota`** (`#btn-submit-exam`) com toast orientativo.
+
+---
+
 ## [2026-12-13 (Atualização 35)] — Restauração fiel de backup de dia anterior, proteção de modais na virada de dia/V/F e estabilidade de foco no Simulado e Gabarito
 
 ### Melhorias implementadas
