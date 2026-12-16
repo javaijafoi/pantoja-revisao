@@ -843,6 +843,9 @@
     btn.textContent = vfAutoAdvance ? '⚡ Rápido: ON' : '⚡ Rápido: OFF';
   }
 
+  let resetReshufflePracticeConfirm = null;
+  let resetClearDraftConfirm = null;
+
   // Views switcher
   function showView(viewId, scrollToTop = true) {
     if (viewId !== 'view-flashcards') {
@@ -851,6 +854,9 @@
     const examView = document.getElementById('view-exam');
     if (viewId !== 'view-exam') {
       clearExamAutoAdvanceTimer();
+      resetSubmitExamConfirm();
+      resetClearDraftConfirm?.();
+      resetReshufflePracticeConfirm?.();
       examPausedByDialog = false;
       examPausedForPrint = false;
       if (examView && !examView.hidden && activeExamObj) {
@@ -878,6 +884,9 @@
     clearVfAutoAdvanceTimer();
     clearExamAutoAdvanceTimer();
     stopExamTimer();
+    resetSubmitExamConfirm();
+    resetClearDraftConfirm?.();
+    resetReshufflePracticeConfirm?.();
     if (examVisibleObserver) {
       examVisibleObserver.disconnect();
       examVisibleObserver = null;
@@ -888,7 +897,9 @@
     }
     suppressExamObserverUntil = 0;
     suppressResultObserverUntil = 0;
+    activeSubjectKey = null;
     activeExamObj = null;
+    activeResultReviewContext = null;
     examStartedAt = null;
     examAccumulatedSeconds = 0;
     examTimerPaused = false;
@@ -897,6 +908,7 @@
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
+    vfSession = { mode: 'daily', cards: null, queue: [], boxes: {}, customKind: null, customHeading: null };
     for (const k of Object.keys(vfMapOnlyPendingBySubj)) {
       vfMapOnlyPendingBySubj[k] = false;
     }
@@ -4249,9 +4261,23 @@
 
     if (e.key === 'Enter' && activeEl?.type === 'radio') {
       e.preventDefault();
-      if (examFocusMode && examCurrentIndex + 1 < activeExamObj.questions.length) {
+      if (examFocusMode) {
         clearExamAutoAdvanceTimer();
-        navigateExamToIndex(examCurrentIndex + 1, true);
+        if (examCurrentIndex + 1 < activeExamObj.questions.length) {
+          navigateExamToIndex(examCurrentIndex + 1, true);
+        } else {
+          const nextUnansweredIdx = findNextUnansweredExamIndex(examCurrentIndex);
+          if (nextUnansweredIdx !== -1 && nextUnansweredIdx !== examCurrentIndex) {
+            navigateExamToIndex(nextUnansweredIdx, true);
+          } else {
+            const submitBtn = document.getElementById('btn-submit-exam');
+            submitBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            submitBtn?.focus({ preventScroll: true });
+            if (nextUnansweredIdx === -1) {
+              showToast('✅ Todas as questões respondidas! Clique em Entregar quando estiver pronta.');
+            }
+          }
+        }
       }
       return;
     }
@@ -5569,7 +5595,18 @@
     }
   }, true);
 
+  document.getElementById('result-review-container')?.addEventListener('focusin', (e) => {
+    const card = e.target.closest('.review-q-card');
+    if (card && !card.hidden && !card.classList.contains('is-focus-hidden') && card.dataset.qIndex !== undefined) {
+      setCurrentResultPill(Number(card.dataset.qIndex));
+    }
+  });
+
   document.getElementById('result-review-container')?.addEventListener('click', async (e) => {
+    const interactedCard = e.target.closest('.review-q-card');
+    if (interactedCard && !interactedCard.hidden && !interactedCard.classList.contains('is-focus-hidden') && interactedCard.dataset.qIndex !== undefined) {
+      setCurrentResultPill(Number(interactedCard.dataset.qIndex));
+    }
     const starBtn = e.target.closest('.btn-star-q');
     if (starBtn) {
       const starKey = starBtn.dataset.starKey;
@@ -6563,7 +6600,15 @@
   document.getElementById('btn-practice-guide-exams')?.addEventListener('click', () => {
     const data = collectStudyGuideData(studyGuideScope, studyGuideSubject, false);
     const questionsToPractice = [
-      ...data.subjectSections.flatMap((s) => s.pendingExam),
+      ...data.subjectSections.flatMap((s) =>
+        s.pendingExam.map((q) => ({
+          ...q,
+          _sourceExamTitle:
+            q._sourceExamTitle && q._subjTitle && !q._sourceExamTitle.startsWith(`${q._subjTitle} • `)
+              ? `${q._subjTitle} • ${q._sourceExamTitle}`
+              : q._sourceExamTitle,
+        }))
+      ),
       ...data.extraStarredQuestions,
     ];
     if (questionsToPractice.length === 0) return;
@@ -7141,6 +7186,32 @@
     countEl.textContent = `${baseText} • Auto-teste: ${correctCount}/${answeredCount} acerto(s)${statusSuffix}`;
   }
 
+  function getGlossarySubjectCardIdSet(subjectFilter = glossarySubjectFilter) {
+    const subjects = getSubjectsMap();
+    const keys = ['quimica', 'biologia', 'fisica'].includes(subjectFilter)
+      ? [subjectFilter]
+      : ['quimica', 'biologia', 'fisica'];
+    const ids = new Set();
+    for (const k of keys) {
+      for (const c of subjects[k]?.cards || []) {
+        ids.add(c.id);
+      }
+    }
+    return ids;
+  }
+
+  function isGlossaryAnswerInScope(answerKey, source = glossarySource, subjectFilter = glossarySubjectFilter, cardIdSet = null) {
+    if (source === 'exams') {
+      if (!answerKey.startsWith('exam:')) return false;
+      if (!['quimica', 'biologia', 'fisica'].includes(subjectFilter)) return true;
+      return answerKey.startsWith(`exam:${subjectFilter}:`);
+    }
+    if (!answerKey.startsWith('card:')) return false;
+    if (!['quimica', 'biologia', 'fisica'].includes(subjectFilter)) return true;
+    const activeCards = cardIdSet || getGlossarySubjectCardIdSet(subjectFilter);
+    return activeCards.has(answerKey.slice(5));
+  }
+
   function updateGlossaryRevealAllBtn() {
     const toggleBtn = document.getElementById('btn-glossary-toggle-reveals');
     const resetQuizBtn = document.getElementById('btn-glossary-reset-quiz');
@@ -7162,9 +7233,11 @@
         : 'Sortear nova ordem das alternativas A–D no Auto-teste (atalho R)';
     }
     if (resetQuizBtn) {
-      const activePrefix = glossarySource === 'exams' ? 'exam:' : 'card:';
+      const cardIdSet = glossarySource === 'cards' && ['quimica', 'biologia', 'fisica'].includes(glossarySubjectFilter)
+        ? getGlossarySubjectCardIdSet(glossarySubjectFilter)
+        : null;
       const hasSavedActivity = Object.entries(glossaryAutoTestAnswers).some(
-        ([k, v]) => k.startsWith(activePrefix) && v && (v.revealed || v.choice !== undefined)
+        ([k, v]) => isGlossaryAnswerInScope(k, glossarySource, glossarySubjectFilter, cardIdSet) && v && (v.revealed || v.choice !== undefined)
       );
       const hasQuizActivity = hideAnswers && (
         detailsList.some((d) => d.open)
@@ -7176,9 +7249,11 @@
   }
 
   function resetGlossaryAutoTestState(listEl = document.getElementById('glossary-results-list')) {
-    const activePrefix = glossarySource === 'exams' ? 'exam:' : 'card:';
+    const cardIdSet = glossarySource === 'cards' && ['quimica', 'biologia', 'fisica'].includes(glossarySubjectFilter)
+      ? getGlossarySubjectCardIdSet(glossarySubjectFilter)
+      : null;
     for (const k of Object.keys(glossaryAutoTestAnswers)) {
-      if (k.startsWith(activePrefix)) {
+      if (isGlossaryAnswerInScope(k, glossarySource, glossarySubjectFilter, cardIdSet)) {
         delete glossaryAutoTestAnswers[k];
       }
     }
@@ -7367,7 +7442,20 @@
       }
 
       if (matches.length === 0) {
-        listEl.innerHTML = '<p class="muted-text">Nenhuma questão encontrada para esse filtro.</p>';
+        const sessionSummary = onlyUnanswered ? collectGlossaryAutoTestSessionSummary('exams', glossarySubjectFilter) : null;
+        if (onlyUnanswered && sessionSummary && sessionSummary.answeredCount > 0) {
+          listEl.innerHTML = `
+            <div class="glossary-empty-box">
+              <p class="muted-text">🎉 <strong>Sem questões pendentes de resposta neste filtro!</strong> Você já respondeu <strong>${sessionSummary.answeredCount}</strong> questão(ões) (${sessionSummary.correctCount}/${sessionSummary.answeredCount} acerto(s)).</p>
+              <div class="glossary-empty-actions">
+                <button type="button" class="outline primary btn-xs" id="btn-glossary-show-answered">👁️ Ver todas as respondidas</button>
+                <button type="button" class="outline secondary btn-xs" id="btn-glossary-empty-reset-quiz">🔄 Zerar Auto-teste</button>
+              </div>
+            </div>
+          `;
+        } else {
+          listEl.innerHTML = '<p class="muted-text">Nenhuma questão encontrada para esse filtro.</p>';
+        }
         updateGlossaryRevealAllBtn();
         updateGlossaryQuizScoreLabel();
         return;
@@ -7509,7 +7597,20 @@
       .join('\n\n');
 
     if (matches.length === 0) {
-      listEl.innerHTML = '<p class="muted-text">Nenhum conceito encontrado para esse filtro.</p>';
+      const sessionSummary = onlyUnanswered ? collectGlossaryAutoTestSessionSummary('cards', glossarySubjectFilter) : null;
+      if (onlyUnanswered && sessionSummary && sessionSummary.answeredCount > 0) {
+        listEl.innerHTML = `
+          <div class="glossary-empty-box">
+            <p class="muted-text">🎉 <strong>Sem cartões pendentes de resposta neste filtro!</strong> Você já respondeu <strong>${sessionSummary.answeredCount}</strong> cartão(ões) (${sessionSummary.correctCount}/${sessionSummary.answeredCount} acerto(s)).</p>
+            <div class="glossary-empty-actions">
+              <button type="button" class="outline primary btn-xs" id="btn-glossary-show-answered">👁️ Ver todos os respondidos</button>
+              <button type="button" class="outline secondary btn-xs" id="btn-glossary-empty-reset-quiz">🔄 Zerar Auto-teste</button>
+            </div>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = '<p class="muted-text">Nenhum conceito encontrado para esse filtro.</p>';
+      }
       updateGlossaryRevealAllBtn();
       updateGlossaryQuizScoreLabel();
       return;
@@ -7687,6 +7788,7 @@
 
   document.getElementById('btn-glossary-reshuffle')?.addEventListener('click', () => {
     glossaryHighlightedCardId = null;
+    const isScopedSubj = ['quimica', 'biologia', 'fisica'].includes(glossarySubjectFilter);
     if (glossarySource === 'cards') {
       const subjects = getSubjectsMap();
       const allIds = [];
@@ -7695,9 +7797,19 @@
           allIds.push(c.id);
         }
       }
-      glossaryAutoTestCardOrder = shuffleArrayInPlace(allIds);
+      const activeCardIdSet = getGlossarySubjectCardIdSet(glossarySubjectFilter);
+      if (!isScopedSubj) {
+        glossaryAutoTestCardOrder = shuffleArrayInPlace(allIds);
+      } else {
+        const baseOrder = Array.isArray(glossaryAutoTestCardOrder) && glossaryAutoTestCardOrder.length === allIds.length
+          ? [...glossaryAutoTestCardOrder]
+          : allIds;
+        const scopedIds = shuffleArrayInPlace(baseOrder.filter((id) => activeCardIdSet.has(id)));
+        let scopedCursor = 0;
+        glossaryAutoTestCardOrder = baseOrder.map((id) => (activeCardIdSet.has(id) ? scopedIds[scopedCursor++] : id));
+      }
       for (const k of Object.keys(glossaryAutoTestAnswers)) {
-        if (k.startsWith('card:')) {
+        if (isGlossaryAnswerInScope(k, 'cards', glossarySubjectFilter, activeCardIdSet)) {
           delete glossaryAutoTestAnswers[k];
         }
       }
@@ -7705,9 +7817,17 @@
       showToast('🔀 Cartões V/F reembaralhados no Auto-teste!');
       return;
     }
-    glossaryAutoTestOptionOrders = {};
+    if (!isScopedSubj) {
+      glossaryAutoTestOptionOrders = {};
+    } else {
+      for (const starKey of Object.keys(glossaryAutoTestOptionOrders)) {
+        if (starKey.startsWith(`${glossarySubjectFilter}:`)) {
+          delete glossaryAutoTestOptionOrders[starKey];
+        }
+      }
+    }
     for (const k of Object.keys(glossaryAutoTestAnswers)) {
-      if (k.startsWith('exam:')) {
+      if (isGlossaryAnswerInScope(k, 'exams', glossarySubjectFilter)) {
         delete glossaryAutoTestAnswers[k];
       }
     }
@@ -7721,6 +7841,17 @@
   });
 
   document.getElementById('glossary-results-list')?.addEventListener('click', async (e) => {
+    if (e.target.closest('#btn-glossary-show-answered')) {
+      const unansweredCb = document.getElementById('glossary-only-unanswered');
+      if (unansweredCb) unansweredCb.checked = false;
+      renderGlossaryResults();
+      return;
+    }
+    if (e.target.closest('#btn-glossary-empty-reset-quiz')) {
+      resetGlossaryAutoTestState();
+      showToast('🔄 Auto-teste zerado! Responda novamente para testar.');
+      return;
+    }
     const quizOptBtn = e.target.closest('.glossary-quiz-opt');
     if (quizOptBtn) {
       const group = quizOptBtn.closest('.glossary-quiz-options, .glossary-vf-options');
@@ -8064,7 +8195,7 @@
     );
   });
 
-  const resetReshufflePracticeConfirm = setupTwoStepConfirm(
+  resetReshufflePracticeConfirm = setupTwoStepConfirm(
     document.getElementById('btn-reshuffle-practice-exam'),
     '⚠️ Clique de novo p/ novo sorteio',
     () => {
@@ -8079,7 +8210,7 @@
     }
   );
 
-  const resetClearDraftConfirm = setupTwoStepConfirm(
+  resetClearDraftConfirm = setupTwoStepConfirm(
     document.getElementById('btn-clear-exam-draft'),
     '⚠️ Clique de novo para limpar',
     () => {
@@ -8185,6 +8316,7 @@
       resultFocusMode = Boolean(appState.resultFocusMode);
       examAutoAdvance = Boolean(appState.examAutoAdvance);
       vfAutoAdvance = Boolean(appState.vfAutoAdvance);
+      applyTheme(appState.theme || 'light');
       renderDashboard();
       updateReportTextarea();
       showView('view-dashboard');

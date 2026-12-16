@@ -2252,6 +2252,25 @@ dialog::backdrop {
   margin-bottom: 0.65rem;
 }
 
+.glossary-empty-box {
+  text-align: center;
+  padding: 1.1rem 0.9rem;
+  border-radius: var(--pico-border-radius);
+  border: 1px dashed var(--pico-muted-border-color);
+  background: var(--pico-card-sectioning-background-color);
+}
+
+.glossary-empty-box p {
+  margin-bottom: 0.65rem;
+}
+
+.glossary-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
 .print-only-area {
   display: none;
 }

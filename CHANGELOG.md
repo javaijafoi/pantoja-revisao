@@ -4,6 +4,25 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-16 (Atualização 37)] — Integridade de tema/estado transitório, sincronia de foco/Enter no Simulado e Gabarito, e Auto-teste do Glossário por recorte
+
+### Melhorias implementadas
+1. **Integridade de tema, limpeza completa de estado transitório e origem nos treinos do Guia (`app.js`)**
+   - Corrigido o fluxo de **`🗑️ Zerar Todo o Progresso`** (`#btn-reset-all`) para chamar `applyTheme(appState.theme || 'light')` após limpar o `localStorage`, evitando que o tema escuro permaneça aplicado no DOM quando o estado retorna ao padrão claro.
+   - Aprimorada `resetTransientStudyState()` para limpar também `activeSubjectKey`, `activeResultReviewContext`, `vfSession` e confirmações pendentes do Simulado (`resetSubmitExamConfirm()`, `resetClearDraftConfirm()`, `resetReshufflePracticeConfirm()`), evitando referências residuais ao importar Save JSON, restaurar backup, zerar progresso ou na virada automática de dia.
+   - Atualizado **`🧠 Treinar Provas do Guia`** (`#btn-practice-guide-exams`) para incluir o prefixo da frente (`"${subj.title} • ${examTitle}"`) em `_sourceExamTitle` nas questões pendentes levadas ao modo misto, mantendo a matéria visível no cabeçalho das questões e no Gabarito Comentado.
+
+2. **Sincronia de foco/atalhos no Gabarito Comentado e navegação inteligente por `Enter` no Simulado (`app.js`)**
+   - Adicionados listeners `focusin` e `click` em `#result-review-container` para sincronizar `setCurrentResultPill()` com a questão com que a aluna interagiu, garantindo que os atalhos **`E`**, **`F`**, **`D`** e **`G`** atuem sempre sobre o cartão correto no **Gabarito Comentado**.
+   - Aprimorado o atalho **`Enter`** nos rádios do **Simulado** (`#view-exam`) em **`🎯 1 por vez`**: ao chegar na última questão, busca a próxima pendência em aberto via `findNextUnansweredExamIndex()` e, quando todas estiverem respondidas, rola e foca **`✅ Entregar Prova e Ver Nota`** (`#btn-submit-exam`) com toast orientativo.
+   - Atualizada `showView()` para limpar confirmações pendentes (`resetSubmitExamConfirm()`, `resetClearDraftConfirm()`, `resetReshufflePracticeConfirm()`) ao sair de `#view-exam`.
+
+3. **Auto-teste do Glossário respeitando o recorte por frente e ações rápidas em `⏳ Sem resposta` (`app.js`, `style.css`)**
+   - Criados os helpers `getGlossarySubjectCardIdSet()` e `isGlossaryAnswerInScope()` para escopar **`🔀 Reembaralhar`** (`#btn-glossary-reshuffle`), **`🔄 Zerar Auto-teste`** (`resetGlossaryAutoTestState()`) e `updateGlossaryRevealAllBtn()` à frente selecionada em `glossarySubjectFilter` quando filtrada, preservando marcações e ordem das demais matérias.
+   - Adicionado estado vazio contextual (`.glossary-empty-box`) em `#glossary-results-list` quando **`⏳ Sem resposta`** oculta todos os itens já respondidos do recorte atual, exibindo o placar e os botões diretos **`👁️ Ver todos os respondidos`** (`#btn-glossary-show-answered`) e **`🔄 Zerar Auto-teste`** (`#btn-glossary-empty-reset-quiz`).
+
+---
+
 ## [2026-12-15 (Atualização 36)] — Importação fiel de Save JSON, treino interativo direto no Guia de Revisão e Auto-avanço/Foco inteligente no Simulado
 
 ### Melhorias implementadas
