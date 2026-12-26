@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-25 (Atualização 39)] — Limpeza fiel ao sair de treinos/rascunhos, fluxo contínuo `A`–`D` + `Enter` no Simulado e favoritar erros por recorte no Gabarito
+
+### Melhorias implementadas
+1. **Limpeza completa de estado ao retornar ao Painel e prevenção de rascunho fantasma após limpar marcações (`app.js`)**
+   - Extraído o helper `clearVfSessionState()` e aplicado tanto em **`← Voltar ao Início`** (`#btn-back-from-vf`) quanto em **`← Voltar ao Painel`** na conclusão do V/F (`#btn-done-back-dash`), além de limpar `activeResultReviewContext = null` no botão **`← Voltar ao Painel Principal`** dentro de `#result-cta-container`, eliminando estado transitório residual ao concluir sessões.
+   - Adicionada a flag `examDraftClearedClean` no fluxo de **`🧹 Limpar marcações`** (`#btn-clear-exam-draft`) e em `persistExamDraftTimer()`, impedindo que sair da prova logo após zerar o rascunho grave segundos residuais em `appState.examDraftTimers` e recrie no Painel um botão fantasma **`📝 Continuar Prova (0/N • ⏱️ 00:02)`** (desarmando a flag assim que houver nova resposta, marcação `🚩` ou risco `✂️`).
+
+2. **Fluxo contínuo por teclado (`A`–`D` / `1`–`4` → `Enter`) no Simulado (`app.js`)**
+   - Atualizado o atalho **`A`–`D`** / **`1`–`4`** em `#view-exam` para focar o rádio marcado (`radio.focus({ preventScroll: true })`), evitando que o foco permaneça no `body` ou em outro botão da barra e permitindo avançar imediatamente com **`Enter`** questão a questão até **`✅ Entregar Prova e Ver Nota`**.
+   - Atualizado o handler de **`Enter`** nos rádios do **Simulado** para tomar como base o índice real do rádio focado (`q_<idx>`), desfocar o rádio anterior ao avançar e manter a navegação precisa mesmo após rolagem rápida no modo **`📄 Ver todas`**.
+
+3. **Favoritar erros do Gabarito por recorte ativo e atualização em lote (`app.js`)**
+   - Atualizadas `updateStarWrongQuestionsBtn()` e a ação **`⭐ Favoritar N erro(s)`** (`#btn-star-wrong-questions`) para atuar sobre as questões erradas visíveis no filtro ativo (`.review-q-card.is-wrong:not([hidden])`), integrando `updateStarWrongQuestionsBtn()` a `applyResultReviewFilter()` para refletir filtros por frente, busca, **`⚠️ Pendentes`**, **`🚩 Marcadas`** e **`⭐ Favoritas`**.
+   - Otimizada a marcação em lote em `#btn-star-wrong-questions` com `syncVisibleStarButtons(..., { skipCounts: true })` e persistência única via `saveState()`, evitando múltiplas gravações e reavaliações redundantes no DOM.
+
+---
+
 ## [2026-12-25 (Atualização 38)] — Integridade na virada manual de dia, sincronia por clique/Enter no Simulado e foco/títulos nos treinos V/F
 
 ### Melhorias implementadas

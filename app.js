@@ -445,6 +445,7 @@
   let examStartedAt = null;
   let examTimerPaused = false;
   let examTimerInterval = null;
+  let examDraftClearedClean = false;
   function createEmptyVfSessionStats() {
     return {
       startedAt: Date.now(),
@@ -512,7 +513,8 @@
     }
   }
 
-  function syncVisibleStarButtons(type, key, isStarred) {
+  function syncVisibleStarButtons(type, key, isStarred, options = {}) {
+    const { skipCounts = false } = options;
     if (type === 'cards') {
       if (currentFeedbackCardId === key) {
         applyStarButtonVisual(document.getElementById('btn-star-vf'), isStarred, false);
@@ -589,11 +591,13 @@
           applyStarButtonVisual(btn, isStarred, false);
         }
       }
-      updateResultStarredFilterCount();
-      updateStarWrongQuestionsBtn();
-      const resultView = document.getElementById('view-exam-result');
-      if (resultView && !resultView.hidden && activeResultFilterMode === 'starred') {
-        applyResultReviewFilter('starred');
+      if (!skipCounts) {
+        updateResultStarredFilterCount();
+        updateStarWrongQuestionsBtn();
+        const resultView = document.getElementById('view-exam-result');
+        if (resultView && !resultView.hidden && activeResultFilterMode === 'starred') {
+          applyResultReviewFilter('starred');
+        }
       }
     }
   }
@@ -725,6 +729,13 @@
   function persistExamDraftTimer() {
     const draftKey = getCurrentExamDraftKey();
     if (!draftKey) return;
+    if (examDraftClearedClean) {
+      if (appState.examDraftTimers?.[draftKey]) {
+        delete appState.examDraftTimers[draftKey];
+        saveState();
+      }
+      return;
+    }
     if (!appState.examDraftTimers || typeof appState.examDraftTimers !== 'object') {
       appState.examDraftTimers = {};
     }
@@ -905,6 +916,7 @@
     examTimerPaused = false;
     examPausedByDialog = false;
     examPausedForPrint = false;
+    examDraftClearedClean = false;
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
@@ -2638,6 +2650,7 @@
         openMixedVfChallenge();
       });
       document.getElementById('btn-done-back-dash')?.addEventListener('click', () => {
+        clearVfSessionState();
         renderDashboard();
         showView('view-dashboard');
       });
@@ -3077,13 +3090,17 @@
     renderCurrentFlashcard();
   });
 
-  document.getElementById('btn-back-from-vf').addEventListener('click', () => {
+  function clearVfSessionState() {
     clearVfAutoAdvanceTimer();
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
     activeSubjectKey = null;
     vfSession = { mode: 'daily', cards: null, queue: [], boxes: {}, customKind: null, customHeading: null };
+  }
+
+  document.getElementById('btn-back-from-vf').addEventListener('click', () => {
+    clearVfSessionState();
     renderDashboard();
     showView('view-dashboard');
   });
@@ -3326,6 +3343,7 @@
     clearExamAutoAdvanceTimer();
     examPausedByDialog = false;
     examPausedForPrint = false;
+    examDraftClearedClean = false;
     activeSubjectKey = subjKey;
     examSessionMode = mode;
     examFocusMode = Boolean(appState.examFocusMode);
@@ -4054,6 +4072,7 @@
       } else {
         delete appState.examDraftEliminated[draftKey][dKey];
       }
+      examDraftClearedClean = false;
       saveState();
 
       if (row) row.classList.toggle('is-eliminated', willEliminate);
@@ -4102,6 +4121,7 @@
     } else {
       delete appState.examDraftFlags[draftKey][dKey];
     }
+    examDraftClearedClean = false;
     saveState();
 
     const card = flagBtn.closest('.question-card');
@@ -4128,6 +4148,7 @@
         appState.examDrafts[draftKey] = {};
       }
       appState.examDrafts[draftKey][dKey] = Number(radio.value);
+      examDraftClearedClean = false;
       saveState();
 
       const optIdx = Number(radio.value);
@@ -4235,6 +4256,7 @@
       if (radio) {
         e.preventDefault();
         radio.checked = true;
+        radio.focus({ preventScroll: true });
         radio.dispatchEvent(new Event('change', { bubbles: true }));
       }
       return;
@@ -4281,11 +4303,18 @@
     if (e.key === 'Enter' && activeEl?.type === 'radio') {
       e.preventDefault();
       clearExamAutoAdvanceTimer();
-      if (examCurrentIndex + 1 < activeExamObj.questions.length) {
-        navigateExamToIndex(examCurrentIndex + 1, true);
+      const radioIdx = activeEl.name?.startsWith('q_') ? Number(activeEl.name.slice(2)) : NaN;
+      const baseIdx = !Number.isNaN(radioIdx) && radioIdx >= 0 && radioIdx < activeExamObj.questions.length
+        ? radioIdx
+        : examCurrentIndex;
+      if (typeof activeEl.blur === 'function') {
+        activeEl.blur();
+      }
+      if (baseIdx + 1 < activeExamObj.questions.length) {
+        navigateExamToIndex(baseIdx + 1, true);
       } else {
-        const nextUnansweredIdx = findNextUnansweredExamIndex(examCurrentIndex);
-        if (nextUnansweredIdx !== -1 && nextUnansweredIdx !== examCurrentIndex) {
+        const nextUnansweredIdx = findNextUnansweredExamIndex(baseIdx);
+        if (nextUnansweredIdx !== -1 && nextUnansweredIdx !== baseIdx) {
           navigateExamToIndex(nextUnansweredIdx, true);
         } else {
           const submitBtn = document.getElementById('btn-submit-exam');
@@ -4530,7 +4559,7 @@
     const btn = document.getElementById('btn-star-wrong-questions');
     const reviewContainer = document.getElementById('result-review-container');
     if (!btn || !reviewContainer) return;
-    const unstarredWrong = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong'))
+    const unstarredWrong = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong:not([hidden])'))
       .filter((card) => card.dataset.starred !== 'true');
     btn.hidden = unstarredWrong.length === 0;
     if (unstarredWrong.length > 0) {
@@ -4732,6 +4761,7 @@
     applyResultFocusLayout();
     setupResultVisibilityObserver();
     updateToggleAllExplanationsBtn();
+    updateStarWrongQuestionsBtn();
   }
 
   function resetAllResultFilters() {
@@ -5363,6 +5393,7 @@
     btnBackDash.className = 'outline secondary';
     btnBackDash.textContent = '← Voltar ao Painel Principal';
     btnBackDash.addEventListener('click', () => {
+      activeResultReviewContext = null;
       renderDashboard();
       showView('view-dashboard');
     });
@@ -5573,20 +5604,31 @@
   document.getElementById('btn-star-wrong-questions')?.addEventListener('click', () => {
     const reviewContainer = document.getElementById('result-review-container');
     if (!reviewContainer) return;
-    const unstarredWrongCards = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong'))
+    const unstarredWrongCards = Array.from(reviewContainer.querySelectorAll('.review-q-card.is-wrong:not([hidden])'))
       .filter((card) => card.dataset.starred !== 'true');
     if (unstarredWrongCards.length === 0) return;
-    let added = 0;
+    if (!appState.starredItems || typeof appState.starredItems !== 'object') {
+      appState.starredItems = { cards: {}, questions: {} };
+    }
+    if (!appState.starredItems.questions || typeof appState.starredItems.questions !== 'object') {
+      appState.starredItems.questions = {};
+    }
+    const addedKeys = [];
     for (const card of unstarredWrongCards) {
       const starBtn = card.querySelector('.btn-star-q');
       const starKey = starBtn?.dataset.starKey;
-      if (!starKey || isStarredItem('questions', starKey)) continue;
-      toggleStarItem('questions', starKey);
-      syncVisibleStarButtons('questions', starKey, true);
-      added++;
+      if (!starKey || appState.starredItems.questions[starKey]) continue;
+      appState.starredItems.questions[starKey] = true;
+      addedKeys.push(starKey);
     }
-    if (added > 0) {
-      showToast(`⭐ ${added} erro(s) marcado(s) como favorita(s) para revisar!`);
+    if (addedKeys.length > 0) {
+      saveState();
+      for (const starKey of addedKeys) {
+        syncVisibleStarButtons('questions', starKey, true, { skipCounts: true });
+      }
+      updateResultStarredFilterCount();
+      updateStarWrongQuestionsBtn();
+      showToast(`⭐ ${addedKeys.length} erro(s) marcado(s) como favorita(s) para revisar!`);
     }
   });
 
@@ -8247,6 +8289,7 @@
       clearExamAutoAdvanceTimer();
       const draftKey = `${activeSubjectKey}:${activeExamObj.id}`;
       clearExamDraftState(draftKey, false);
+      examDraftClearedClean = true;
       startExamTimer(0);
       saveState();
       const form = document.getElementById('exam-form');
