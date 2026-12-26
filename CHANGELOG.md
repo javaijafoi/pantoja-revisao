@@ -4,6 +4,24 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-25 (Atualização 38)] — Integridade na virada manual de dia, sincronia por clique/Enter no Simulado e foco/títulos nos treinos V/F
+
+### Melhorias implementadas
+1. **Integridade da virada manual de dia e limpeza de estado ao voltar ao Painel (`app.js`)**
+   - Corrigido o fluxo de **`⏭️ Virar o Dia`** (`#btn-advance-day`) para fechar `#dialog-report` caso esteja aberto e chamar `resetTransientStudyState()` antes de `advanceToNextDay(false)` e `showView('view-dashboard')`, evitando que `showView()` acione `persistExamDraftTimer()` com `activeExamObj` ainda ativo e grave de volta o cronômetro antigo em `appState.examDraftTimers` após a virada do dia.
+   - Atualizado **`🌅 Iniciar Dia N Agora`** (`#btn-dashboard-next-day`) para chamar `resetTransientStudyState()` antes de `advanceToNextDay()`, removendo estados transitórios residuais (`activeResultReviewContext`, `vfSession`, `glossaryAutoTestAnswers`, etc.) com segurança pós-inicialização.
+   - Atualizados `#btn-back-from-vf`, `#btn-back-from-exam` e `#btn-back-from-result` para limpar `activeSubjectKey`, `activeExamObj`, `activeResultReviewContext` e `vfSession` ao retornar ao Painel Principal (mantendo `showView('view-dashboard')` antes da limpeza no Simulado para preservar o cronômetro do rascunho).
+
+2. **Sincronia de clique e navegação por `Enter` no Simulado (`app.js`)**
+   - Adicionada sincronização de `setCurrentExamPill()` no listener `click` de `#exam-questions-container` ao clicar em qualquer `.question-card` no modo **`📄 Ver todas`**, garantindo que os atalhos de teclado (`A`–`D`, `1`–`4`, `Shift`+`A`–`D`, `R`, `F`, `C`) atuem sempre sobre a questão selecionada pela aluna.
+   - Estendido o atalho **`Enter`** nos rádios do **Simulado** (`#view-exam`) para funcionar também no modo **`📄 Ver todas`** (em paridade com **`🎯 1 por vez`**), avançando para a próxima questão, buscando pendências em aberto via `findNextUnansweredExamIndex()` na última questão e rolando/focando **`✅ Entregar Prova e Ver Nota`** (`#btn-submit-exam`) quando todas estiverem respondidas.
+
+3. **Continuidade de foco na conclusão do V/F e títulos contextuais nos treinos personalizados (`app.js`)**
+   - Atualizada `renderCurrentFlashcard()` para focar automaticamente o botão de ação principal do cartão de conclusão (`#btn-go-to-exam-now`, `#btn-new-mixed-vf-challenge`, `#btn-go-to-errors-now`, `#btn-go-to-session-errors-now` ou `#btn-done-back-dash`) ao finalizar a fila de V/F sem modais abertos, evitando perda de foco após ocultar `#btn-next-card`.
+   - Passados `customKind` e `customHeading` contextuais nas chamadas de `openCustomVfPractice()` em **`📖 Treinar V/F do Guia`** (`#btn-practice-guide-vf`), **`🎯 Treinar erros do Auto-teste`** (`#btn-glossary-practice-quiz-errors`) e **`🎯 Reforço da Sessão V/F`** (`#btn-go-to-session-errors-now`), corrigindo o cabeçalho final que exibia genericamente `"🔍 Treino pelo Glossário concluído!"`.
+
+---
+
 ## [2026-12-16 (Atualização 37)] — Integridade de tema/estado transitório, sincronia de foco/Enter no Simulado e Gabarito, e Auto-teste do Glossário por recorte
 
 ### Melhorias implementadas

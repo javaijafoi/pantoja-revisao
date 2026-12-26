@@ -2620,7 +2620,11 @@
         openCustomVfPractice(
           sessionWrongCards,
           '🎯 Reforço da Sessão V/F',
-          `🎯 Praticando os ${sessionWrongCards.length} cartão(ões) com erro na sessão anterior • Progresso diário preservado`
+          `🎯 Praticando os ${sessionWrongCards.length} cartão(ões) com erro na sessão anterior • Progresso diário preservado`,
+          {
+            customKind: 'session-vf-errors',
+            customHeading: '🎯 Reforço da Sessão V/F concluído!',
+          }
         );
       });
       document.getElementById('btn-copy-vf-session-errors')?.addEventListener('click', async () => {
@@ -2637,6 +2641,12 @@
         renderDashboard();
         showView('view-dashboard');
       });
+      if (!document.querySelector('dialog[open]')) {
+        const primaryDoneBtn = doneLi.querySelector(
+          '#btn-go-to-exam-now, #btn-new-mixed-vf-challenge, #btn-go-to-errors-now, #btn-go-to-session-errors-now, #btn-done-back-dash'
+        );
+        primaryDoneBtn?.focus({ preventScroll: true });
+      }
       return;
     }
 
@@ -3072,6 +3082,8 @@
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
     currentFeedbackContext = null;
+    activeSubjectKey = null;
+    vfSession = { mode: 'daily', cards: null, queue: [], boxes: {}, customKind: null, customHeading: null };
     renderDashboard();
     showView('view-dashboard');
   });
@@ -3990,6 +4002,13 @@
   });
 
   document.getElementById('exam-questions-container').addEventListener('click', (e) => {
+    if (activeExamObj && !examFocusMode) {
+      const clickedCard = e.target.closest('.question-card');
+      if (clickedCard && !clickedCard.hidden && clickedCard.dataset.qIndex !== undefined) {
+        setCurrentExamPill(Number(clickedCard.dataset.qIndex));
+      }
+    }
+
     const starBtn = e.target.closest('.btn-star-exam-q');
     if (starBtn && activeExamObj && activeSubjectKey) {
       const starKey = starBtn.dataset.starKey;
@@ -4261,21 +4280,19 @@
 
     if (e.key === 'Enter' && activeEl?.type === 'radio') {
       e.preventDefault();
-      if (examFocusMode) {
-        clearExamAutoAdvanceTimer();
-        if (examCurrentIndex + 1 < activeExamObj.questions.length) {
-          navigateExamToIndex(examCurrentIndex + 1, true);
+      clearExamAutoAdvanceTimer();
+      if (examCurrentIndex + 1 < activeExamObj.questions.length) {
+        navigateExamToIndex(examCurrentIndex + 1, true);
+      } else {
+        const nextUnansweredIdx = findNextUnansweredExamIndex(examCurrentIndex);
+        if (nextUnansweredIdx !== -1 && nextUnansweredIdx !== examCurrentIndex) {
+          navigateExamToIndex(nextUnansweredIdx, true);
         } else {
-          const nextUnansweredIdx = findNextUnansweredExamIndex(examCurrentIndex);
-          if (nextUnansweredIdx !== -1 && nextUnansweredIdx !== examCurrentIndex) {
-            navigateExamToIndex(nextUnansweredIdx, true);
-          } else {
-            const submitBtn = document.getElementById('btn-submit-exam');
-            submitBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            submitBtn?.focus({ preventScroll: true });
-            if (nextUnansweredIdx === -1) {
-              showToast('✅ Todas as questões respondidas! Clique em Entregar quando estiver pronta.');
-            }
+          const submitBtn = document.getElementById('btn-submit-exam');
+          submitBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          submitBtn?.focus({ preventScroll: true });
+          if (nextUnansweredIdx === -1) {
+            showToast('✅ Todas as questões respondidas! Clique em Entregar quando estiver pronta.');
           }
         }
       }
@@ -6057,10 +6074,13 @@
 
   document.getElementById('btn-back-from-exam').addEventListener('click', () => {
     showView('view-dashboard');
+    activeSubjectKey = null;
+    activeExamObj = null;
     renderDashboard();
   });
 
   document.getElementById('btn-back-from-result').addEventListener('click', () => {
+    activeResultReviewContext = null;
     renderDashboard();
     showView('view-dashboard');
   });
@@ -6593,7 +6613,11 @@
     openCustomVfPractice(
       cardsToPractice,
       '📖 Treino V/F — Guia de Revisão',
-      `📖 Recorte: ${label} (${cardsToPractice.length} card(s)) • Progresso diário preservado`
+      `📖 Recorte: ${label} (${cardsToPractice.length} card(s)) • Progresso diário preservado`,
+      {
+        customKind: 'study-guide-vf',
+        customHeading: '📖 Treino V/F do Guia concluído!',
+      }
     );
   });
 
@@ -6879,6 +6903,7 @@
     document.getElementById('btn-dashboard-next-day'),
     () => `⚠️ Clique de novo p/ iniciar Dia ${(appState.dayNumber || 1) + 1}`,
     () => {
+      resetTransientStudyState();
       advanceToNextDay();
       showToast(`🌅 Dia ${appState.dayNumber} iniciado! Cartões com erros foram priorizados.`);
     }
@@ -8130,7 +8155,11 @@
     openCustomVfPractice(
       cardsToPractice,
       '🎯 Erros do Auto-teste — Glossário',
-      `🎯 Praticando ${cardsToPractice.length} card(s) errado(s) no Auto-teste${shouldShuffle ? ' (embaralhados)' : ''} • Progresso diário preservado`
+      `🎯 Praticando ${cardsToPractice.length} card(s) errado(s) no Auto-teste${shouldShuffle ? ' (embaralhados)' : ''} • Progresso diário preservado`,
+      {
+        customKind: 'glossary-quiz-errors',
+        customHeading: '🎯 Erros do Auto-teste concluídos!',
+      }
     );
   });
 
@@ -8257,7 +8286,12 @@
     document.getElementById('btn-advance-day'),
     '⚠️ Dia incompleto — Clique de novo para virar',
     () => {
-      advanceToNextDay();
+      if (dialogReport?.open) {
+        dialogReport.close();
+      }
+      resetTransientStudyState();
+      advanceToNextDay(false);
+      renderDashboard();
       updateReportTextarea();
       showView('view-dashboard');
       showToast(`⏭️ Dia ${appState.dayNumber} iniciado! Os cartões com mais erros foram priorizados.`);
