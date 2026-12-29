@@ -613,6 +613,17 @@
     return activeSubjectKey && activeExamObj ? `${activeSubjectKey}:${activeExamObj.id}` : '';
   }
 
+  function hasExamDraftMarkings(draftKey) {
+    if (!draftKey) return false;
+    const drafts = appState.examDrafts?.[draftKey];
+    const flags = appState.examDraftFlags?.[draftKey];
+    const elim = appState.examDraftEliminated?.[draftKey];
+    const hasAnswers = Boolean(drafts && Object.values(drafts).some((v) => v !== undefined && v !== null && v !== ''));
+    const hasFlags = Boolean(flags && Object.values(flags).some(Boolean));
+    const hasElim = Boolean(elim && Object.values(elim).some((arr) => Array.isArray(arr) && arr.length > 0));
+    return hasAnswers || hasFlags || hasElim;
+  }
+
   function clearExamDraftState(draftKey, clearOrder = false) {
     if (!draftKey) return;
     if (appState.examDrafts?.[draftKey]) delete appState.examDrafts[draftKey];
@@ -721,15 +732,16 @@
         : 'Pausar cronômetro (atalho P)';
     }
     const btnClearDraft = document.getElementById('btn-clear-exam-draft');
-    if (btnClearDraft && elapsed > 0) {
-      btnClearDraft.disabled = false;
+    if (btnClearDraft) {
+      const draftKey = getCurrentExamDraftKey();
+      btnClearDraft.disabled = examDraftClearedClean || !hasExamDraftMarkings(draftKey);
     }
   }
 
   function persistExamDraftTimer() {
     const draftKey = getCurrentExamDraftKey();
     if (!draftKey) return;
-    if (examDraftClearedClean) {
+    if (examDraftClearedClean || !hasExamDraftMarkings(draftKey)) {
       if (appState.examDraftTimers?.[draftKey]) {
         delete appState.examDraftTimers[draftKey];
         saveState();
@@ -857,25 +869,34 @@
   let resetReshufflePracticeConfirm = null;
   let resetClearDraftConfirm = null;
 
+  function persistAndCloseActiveExam() {
+    const examView = document.getElementById('view-exam');
+    clearExamAutoAdvanceTimer();
+    resetSubmitExamConfirm();
+    resetClearDraftConfirm?.();
+    resetReshufflePracticeConfirm?.();
+    examPausedByDialog = false;
+    examPausedForPrint = false;
+    if (examView && !examView.hidden && activeExamObj) {
+      examAccumulatedSeconds = getElapsedExamSeconds();
+      examStartedAt = null;
+      persistExamDraftTimer();
+    }
+    stopExamTimer();
+    if (examVisibleObserver) {
+      examVisibleObserver.disconnect();
+      examVisibleObserver = null;
+    }
+    activeExamObj = null;
+  }
+
   // Views switcher
   function showView(viewId, scrollToTop = true) {
     if (viewId !== 'view-flashcards') {
       clearVfAutoAdvanceTimer();
     }
-    const examView = document.getElementById('view-exam');
     if (viewId !== 'view-exam') {
-      clearExamAutoAdvanceTimer();
-      resetSubmitExamConfirm();
-      resetClearDraftConfirm?.();
-      resetReshufflePracticeConfirm?.();
-      examPausedByDialog = false;
-      examPausedForPrint = false;
-      if (examView && !examView.hidden && activeExamObj) {
-        examAccumulatedSeconds = getElapsedExamSeconds();
-        examStartedAt = null;
-        persistExamDraftTimer();
-      }
-      stopExamTimer();
+      persistAndCloseActiveExam();
     }
     if (viewId !== 'view-exam-result' && resultVisibleObserver) {
       resultVisibleObserver.disconnect();
@@ -928,6 +949,7 @@
     studyGuideExerciseOrders = {};
     glossaryAutoTestOptionOrders = {};
     glossaryAutoTestCardOrder = null;
+    glossaryAutoTestExamOrder = null;
     glossaryAutoTestAnswers = {};
   }
 
@@ -2211,6 +2233,7 @@
     }
 
     const { customKind = null, customHeading = null } = options;
+    persistAndCloseActiveExam();
     activeSubjectKey = 'mixed';
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
@@ -2345,6 +2368,7 @@
       return errB - errA;
     });
 
+    persistAndCloseActiveExam();
     activeSubjectKey = 'mixed';
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
@@ -2369,6 +2393,7 @@
   }
 
   function openFlashcards(subjKey, mode = 'daily') {
+    persistAndCloseActiveExam();
     activeSubjectKey = subjKey;
     lastVfUndoSnapshot = null;
     currentFeedbackCardId = null;
@@ -3902,7 +3927,7 @@
     }
     const btnClearDraft = document.getElementById('btn-clear-exam-draft');
     if (btnClearDraft) {
-      btnClearDraft.disabled = answered === 0 && flaggedCount === 0 && eliminatedCount === 0 && getElapsedExamSeconds() === 0;
+      btnClearDraft.disabled = answered === 0 && flaggedCount === 0 && eliminatedCount === 0;
     }
     if (progBar) {
       progBar.max = total;
@@ -4096,7 +4121,11 @@
         delete appState.examDrafts[draftKey][dKey];
         saveState();
       }
+      const wasClearFocused = document.activeElement === clearBtn;
       clearBtn.hidden = true;
+      if (wasClearFocused) {
+        clearBtn.closest('.question-card')?.querySelector('input[type="radio"]')?.focus({ preventScroll: true });
+      }
       setCurrentExamPill(qIdx);
       updateExamNavAndProgress();
       return;
@@ -6962,6 +6991,7 @@
   let lastGlossaryMatchedExams = [];
   let glossaryAutoTestOptionOrders = {}; // { [starKey]: number[] }
   let glossaryAutoTestCardOrder = null; // string[] | null
+  let glossaryAutoTestExamOrder = null; // string[] | null
   let glossaryAutoTestAnswers = {}; // { [itemKey]: { choice?: string | number, isCorrect?: boolean, revealed?: boolean } }
 
   function applyGlossaryExamOptionOrder(q, starKey) {
@@ -7102,6 +7132,7 @@
 
     glossaryHighlightedCardId = highlightCardId || null;
     glossaryAutoTestCardOrder = null;
+    glossaryAutoTestExamOrder = null;
     glossaryAutoTestOptionOrders = {};
     glossaryAutoTestAnswers = {};
     glossarySource = source === 'exams' ? 'exams' : 'cards';
@@ -7297,7 +7328,7 @@
       reshuffleBtn.hidden = !canReshuffle;
       reshuffleBtn.title = glossarySource === 'cards'
         ? 'Sortear nova ordem dos cartões V/F no Auto-teste (atalho R)'
-        : 'Sortear nova ordem das alternativas A–D no Auto-teste (atalho R)';
+        : 'Sortear nova ordem das questões e alternativas A–D no Auto-teste (atalho R)';
     }
     if (resetQuizBtn) {
       const cardIdSet = glossarySource === 'cards' && ['quimica', 'biologia', 'fisica'].includes(glossarySubjectFilter)
@@ -7340,6 +7371,31 @@
     }
     updateGlossaryQuizScoreLabel();
     updateGlossaryRevealAllBtn();
+  }
+
+  function collectAttemptedExamMetadata(subj, st) {
+    const seenExams = new Set();
+    const wrongSet = new Set();
+    if (!subj || !st || !Array.isArray(st.examHistory)) {
+      return { seenExams, wrongSet };
+    }
+    for (const h of st.examHistory) {
+      const examObj = subj.exams.find((ex) => ex.id === h.examId) || subj.exams.find((ex) => ex.title === h.examTitle);
+      if (!examObj) continue;
+      seenExams.add(examObj.id);
+      for (const w of h.wrongQuestions || []) {
+        const qObj = findExamQuestion(subj, examObj.id, w);
+        if (qObj) wrongSet.add(getExamQuestionKey(qObj, examObj.id, w.number));
+      }
+    }
+    for (const [qKey, pItem] of Object.entries(st.practiceWrongErrors || {})) {
+      if (!pItem || st.resolvedExamErrors?.[qKey]) continue;
+      wrongSet.add(qKey);
+      const matchedExam = subj.exams.find((ex) => ex.id === pItem.examId)
+        || subj.exams.find((ex) => ex.questions.some((q, idx) => getExamQuestionKey(q, ex.id, idx + 1) === qKey));
+      if (matchedExam) seenExams.add(matchedExam.id);
+    }
+    return { seenExams, wrongSet };
   }
 
   function renderGlossaryResults() {
@@ -7400,24 +7456,7 @@
         const st = appState.subjects[key];
         if (!subj || !st || !Array.isArray(st.examHistory)) continue;
 
-        const seenExams = new Set();
-        const wrongSet = new Set();
-        for (const h of st.examHistory) {
-          const examObj = subj.exams.find((ex) => ex.id === h.examId) || subj.exams.find((ex) => ex.title === h.examTitle);
-          if (!examObj) continue;
-          seenExams.add(examObj.id);
-          for (const w of h.wrongQuestions || []) {
-            const qObj = findExamQuestion(subj, examObj.id, w);
-            if (qObj) wrongSet.add(getExamQuestionKey(qObj, examObj.id, w.number));
-          }
-        }
-        for (const [qKey, pItem] of Object.entries(st.practiceWrongErrors || {})) {
-          if (!pItem || st.resolvedExamErrors?.[qKey]) continue;
-          wrongSet.add(qKey);
-          const matchedExam = subj.exams.find((ex) => ex.id === pItem.examId)
-            || subj.exams.find((ex) => ex.questions.some((q, idx) => getExamQuestionKey(q, ex.id, idx + 1) === qKey));
-          if (matchedExam) seenExams.add(matchedExam.id);
-        }
+        const { seenExams, wrongSet } = collectAttemptedExamMetadata(subj, st);
 
         for (const examObj of subj.exams) {
           if (!seenExams.has(examObj.id)) continue;
@@ -7467,7 +7506,14 @@
         }
       }
 
-      matches.sort((a, b) => Number(b.wasWrong && !b.isResolved) - Number(a.wasWrong && !a.isResolved) || Number(b.wasWrong) - Number(a.wasWrong));
+      if (hideAnswers && Array.isArray(glossaryAutoTestExamOrder) && glossaryAutoTestExamOrder.length > 0) {
+        const orderMap = new Map(glossaryAutoTestExamOrder.map((starKey, idx) => [starKey, idx]));
+        matches.sort((a, b) =>
+          (orderMap.get(a.starKey) ?? Number.MAX_SAFE_INTEGER) - (orderMap.get(b.starKey) ?? Number.MAX_SAFE_INTEGER)
+        );
+      } else {
+        matches.sort((a, b) => Number(b.wasWrong && !b.isResolved) - Number(a.wasWrong && !a.isResolved) || Number(b.wasWrong) - Number(a.wasWrong));
+      }
       lastGlossaryMatchedExams = matches.map(({ subjKey, subjTitle, examTitle, qNumber, rawKey, starKey, question }) => ({
         ...question,
         _subjKey: subjKey,
@@ -7884,14 +7930,35 @@
       showToast('🔀 Cartões V/F reembaralhados no Auto-teste!');
       return;
     }
+    const subjects = getSubjectsMap();
+    const allExamStarKeys = [];
+    for (const key of ['quimica', 'biologia', 'fisica']) {
+      const subj = subjects[key];
+      const st = appState.subjects[key];
+      if (!subj || !st) continue;
+      const { seenExams } = collectAttemptedExamMetadata(subj, st);
+      for (const examObj of subj.exams) {
+        if (!seenExams.has(examObj.id)) continue;
+        examObj.questions.forEach((q, idx) => {
+          allExamStarKeys.push(`${key}:${getExamQuestionKey(q, examObj.id, idx + 1)}`);
+        });
+      }
+    }
     if (!isScopedSubj) {
       glossaryAutoTestOptionOrders = {};
+      glossaryAutoTestExamOrder = shuffleArrayInPlace(allExamStarKeys);
     } else {
       for (const starKey of Object.keys(glossaryAutoTestOptionOrders)) {
         if (starKey.startsWith(`${glossarySubjectFilter}:`)) {
           delete glossaryAutoTestOptionOrders[starKey];
         }
       }
+      const baseOrder = Array.isArray(glossaryAutoTestExamOrder) && glossaryAutoTestExamOrder.length === allExamStarKeys.length
+        ? [...glossaryAutoTestExamOrder]
+        : allExamStarKeys;
+      const scopedKeys = shuffleArrayInPlace(baseOrder.filter((sk) => sk.startsWith(`${glossarySubjectFilter}:`)));
+      let scopedCursor = 0;
+      glossaryAutoTestExamOrder = baseOrder.map((sk) => (sk.startsWith(`${glossarySubjectFilter}:`) ? scopedKeys[scopedCursor++] : sk));
     }
     for (const k of Object.keys(glossaryAutoTestAnswers)) {
       if (isGlossaryAnswerInScope(k, 'exams', glossarySubjectFilter)) {
@@ -7899,7 +7966,7 @@
       }
     }
     renderGlossaryResults();
-    showToast('🔀 Alternativas reembaralhadas no Auto-teste!');
+    showToast('🔀 Questões e alternativas reembaralhadas no Auto-teste!');
   });
 
   document.getElementById('btn-glossary-reset-quiz')?.addEventListener('click', () => {
@@ -8022,6 +8089,7 @@
     glossaryHighlightedCardId = null;
     glossaryAutoTestOptionOrders = {};
     glossaryAutoTestCardOrder = null;
+    glossaryAutoTestExamOrder = null;
     glossaryAutoTestAnswers = {};
     const searchEl = document.getElementById('glossary-search-input');
     if (searchEl) searchEl.value = '';
@@ -8329,10 +8397,10 @@
     document.getElementById('btn-advance-day'),
     '⚠️ Dia incompleto — Clique de novo para virar',
     () => {
+      resetTransientStudyState();
       if (dialogReport?.open) {
         dialogReport.close();
       }
-      resetTransientStudyState();
       advanceToNextDay(false);
       renderDashboard();
       updateReportTextarea();

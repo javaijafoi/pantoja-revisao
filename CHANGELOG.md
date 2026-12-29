@@ -4,6 +4,23 @@ Todas as melhorias e atualizações desta aplicação são registradas neste mes
 
 ---
 
+## [2026-12-29 (Atualização 40)] — Eliminação de rascunhos fantasma e preservação do cronômetro entre modais no Simulado, foco ao limpar questão e reembaralhamento completo de provas no Glossário
+
+### Melhorias implementadas
+1. **Integridade de rascunhos/cronômetro sem botões fantasma e foco preservado ao limpar questão no Simulado (`app.js`)**
+   - Criado o helper `hasExamDraftMarkings()` e integrado a `persistExamDraftTimer()`, `updateExamTimerBadge()` e `updateExamNavAndProgress()`: sair de uma prova sem respostas, sinalizações (`🚩`) ou eliminações (`✂️`) não grava mais segundos residuais em `appState.examDraftTimers` (evitando botões fantasma **`📝 Continuar Prova (0/N • ⏱️ 00:02)`** no Painel), e **`🧹 Limpar marcações`** (`#btn-clear-exam-draft`) permanece corretamente desabilitado após limpar o rascunho em vez de reativar após 1 segundo de relógio.
+   - Atualizado o handler de **`↺ Limpar`** (`.btn-clear-question`) para mover o foco ao primeiro rádio da questão quando o botão ocultado estava focado, mantendo a navegação por teclado contínua.
+
+2. **Transição segura do Simulado para treinos V/F via modais e virada de dia (`app.js`)**
+   - Extraído o helper `persistAndCloseActiveExam()` e aplicado em `showView()`, `openFlashcards()`, `openMixedVfErrorDrill()` e `openCustomVfPractice()`, garantindo que o cronômetro do Simulado em andamento seja salvo sob o `draftKey` original **antes** de sobrescrever `activeSubjectKey` ao iniciar um treino V/F pelo **🔍 Glossário** ou **📖 Guia de Revisão**, evitando chaves órfãs (`mixed:<examId>`) e encerrando `activeExamObj` e observadores com segurança.
+   - Reordenada a chamada a `resetTransientStudyState()` antes de `dialogReport.close()` em **`⏭️ Virar o Dia`** (`#btn-advance-day`) para evitar qualquer retomada residual no evento `close` do modal.
+
+3. **Reembaralhamento completo de questões e alternativas no Auto-teste de `📝 Provas já feitas` no Glossário (`app.js`)**
+   - Extraído o helper `collectAttemptedExamMetadata()` e adicionada a ordenação por sessão `glossaryAutoTestExamOrder` na aba **📝 Provas já feitas** (`renderGlossaryResults()`), limpa em `resetTransientStudyState()`, `openGlossaryWithFilter()` e **`🧹 Limpar filtros`**.
+   - Atualizado **`🔀 Reembaralhar`** (`#btn-glossary-reshuffle`) e seu tooltip em `updateGlossaryRevealAllBtn()` para sortear tanto a ordem das questões quanto a das alternativas (`A`–`D`) no escopo da frente ativa, preservando a ordem das demais matérias quando filtrado por frente.
+
+---
+
 ## [2026-12-25 (Atualização 39)] — Limpeza fiel ao sair de treinos/rascunhos, fluxo contínuo `A`–`D` + `Enter` no Simulado e favoritar erros por recorte no Gabarito
 
 ### Melhorias implementadas
